@@ -1716,6 +1716,8 @@ export type CommunityPlan = {
   staff_roles: boolean;
   analytics: boolean;
   link_topic: boolean;
+  /** Owner can set a member join price (For Business). */
+  paid_joins?: boolean;
 };
 
 export type CommunityCard = {
@@ -1728,6 +1730,8 @@ export type CommunityCard = {
   visibility: "public" | "private";
   plan: CommunityPlanId;
   plan_name: string;
+  /** What a member pays to join, set by the owner. 0 = free. Billed monthly. */
+  join_price_cents: number;
   is_sample: boolean;
   members_count: number;
   status?: string;
@@ -1745,7 +1749,7 @@ export type CommunityDetail = {
     linked_topic: { id: number; name: string } | null;
     owner: CommunityPerson;
     created_at: string | null;
-    features: { max_courses: number | null; staff_roles: boolean; analytics: boolean; link_topic: boolean };
+    features: { max_courses: number | null; staff_roles: boolean; analytics: boolean; link_topic: boolean; paid_joins?: boolean };
   };
   viewer: {
     signed_in: boolean;
@@ -1830,6 +1834,15 @@ export type CreateCommunityInput = {
   topic?: string;
   cover_url?: string;
   visibility: "public" | "private";
+  /** Member join price in cents, 0 = free ($1 to $999). */
+  join_price_cents?: number;
+};
+
+/** Joining a paid community opens checkout; a free one joins at once. */
+export type CommunityJoinResult = {
+  role: CommunityRole | null;
+  status: "active" | "pending_payment";
+  checkout: CommunityCheckout | null;
 };
 
 /** Which homepage control a community-waitlist sign-up came from. */
@@ -1871,7 +1884,7 @@ export const cytapi = {
   community: (slug: string) => client.get<CommunityDetail>(`/communities/${encodeURIComponent(slug)}`),
   updateCommunity: (slug: string, body: Partial<CreateCommunityInput> & { categories?: string[]; linked_company_id?: number | null }) =>
     client.patch<CommunityDetail>(`/communities/${encodeURIComponent(slug)}`, body),
-  joinCommunity: (slug: string) => client.post<{ role: CommunityRole }>(`/communities/${encodeURIComponent(slug)}/join`),
+  joinCommunity: (slug: string) => client.post<CommunityJoinResult>(`/communities/${encodeURIComponent(slug)}/join`),
   leaveCommunity: (slug: string) => client.del<{ left: boolean }>(`/communities/${encodeURIComponent(slug)}/membership`),
   communityPosts: (slug: string, category?: string, page = 1) =>
     client.get<{ posts: CommunityPostItem[]; categories: string[]; page: number; has_more: boolean }>(

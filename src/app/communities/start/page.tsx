@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { formatPrice } from "@/components/community/CommunityCover";
+import { parseJoinPrice } from "@/lib/communityPrice";
 import {
   ApiError,
   cytapi,
@@ -36,8 +37,8 @@ const PLAN_COPY: Record<CommunityPlanId, { pitch: string; perks: string[]; soon?
       "Add admins and moderators",
       "Member analytics",
       "Link a ChooseYourTopic topic's research to your Classroom",
+      "Charge members a monthly price to join",
     ],
-    soon: "Paid memberships (charge your members): coming soon",
   },
 };
 
@@ -76,6 +77,8 @@ export default function StartCommunityPage() {
   const [topic, setTopic] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [joinPrice, setJoinPrice] = useState("");
+  const parsedJoinPrice = parseJoinPrice(joinPrice);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -137,8 +140,10 @@ export default function StartCommunityPage() {
   }, [slug]);
 
   const chosen = useMemo(() => plans.find((p) => p.id === plan) ?? null, [plans, plan]);
+  const paidJoins = chosen?.paid_joins ?? chosen?.id === "business";
+  const joinPriceCents = paidJoins ? parsedJoinPrice : 0;
   const canSubmit =
-    !!chosen && name.trim().length >= 3 && slugState.available === true && !slugState.checking && !busy;
+    !!chosen && name.trim().length >= 3 && joinPriceCents !== null && slugState.available === true && !slugState.checking && !busy;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -154,6 +159,7 @@ export default function StartCommunityPage() {
         topic: topic.trim() || undefined,
         cover_url: coverUrl.trim() || undefined,
         visibility,
+        join_price_cents: joinPriceCents ?? 0,
       });
       window.location.href = checkout.url;
     } catch (err) {
@@ -309,6 +315,20 @@ export default function StartCommunityPage() {
                 Cover image link <span className="font-normal text-dim">(optional, https://)</span>
               </label>
               <input id="c-cover" type="url" maxLength={500} value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} className="cyt-input mb-4" placeholder="https://…" />
+
+              {paidJoins && (
+                <>
+                  <label htmlFor="c-price" className="mb-1 block text-[13px] font-semibold">
+                    Price for members to join <span className="font-normal text-dim">(USD per month, blank = free)</span>
+                  </label>
+                  <input id="c-price" inputMode="decimal" maxLength={7} value={joinPrice} onChange={(e) => setJoinPrice(e.target.value)} className="cyt-input mb-1" placeholder="Free" aria-invalid={joinPriceCents === null} />
+                  <p className={`mb-4 text-[12px] ${joinPriceCents === null ? "text-warn" : "text-dim"}`}>
+                    {joinPriceCents === null
+                      ? "Use a price between $1 and $999, or leave it blank for free."
+                      : "Members pay this when they find your community and join. You can change it later in About."}
+                  </p>
+                </>
+              )}
 
               <fieldset className="mb-6">
                 <legend className="mb-2 text-[13px] font-semibold">Who can see it?</legend>

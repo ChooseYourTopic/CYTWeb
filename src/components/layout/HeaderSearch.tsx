@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { cytapi, type CommunityCard, type MyTopic } from "@/lib/api";
+import { formatJoinPrice } from "@/lib/communityPrice";
 
 /**
  * Quick topic search in the site header (Dec 9 2026). Signed in, it matches
@@ -80,7 +81,7 @@ export function HeaderSearch({ authed }: { authed: boolean | null }) {
           key: `c${c.id}`,
           href: `/c/${c.slug}`,
           label: c.name,
-          sub: c.topic ?? "Community",
+          sub: `${c.topic ?? "Community"} · ${formatJoinPrice(c.join_price_cents)} to join`,
           group: "Communities" as const,
         })),
       ]
