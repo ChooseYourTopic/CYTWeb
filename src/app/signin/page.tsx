@@ -98,6 +98,17 @@ function rolesFor(me: { is_admin?: boolean; is_support?: boolean }): RoleOption[
 }
 
 /**
+ * `?next=` from the URL, only when it is a same-site path ("/x", never "//host" or a
+ * full URL), so a crafted link can't bounce a fresh sign-in to another site.
+ */
+function safeNext(): string | null {
+  if (typeof window === "undefined") return null;
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
+  return next;
+}
+
+/**
  * Phone-first, SMS-code sign-in. Two steps:
  *   1) enter mobile number → POST /auth/sms/request → code texted
  *   2) enter the 6-digit code → POST /auth/sms/verify → session
@@ -126,6 +137,12 @@ export default function SignInPage() {
   // After any successful sign-in, read the account's roles. More than one door →
   // show the chooser; exactly one → go straight there. Fail-soft to the dashboard.
   async function afterAuth() {
+    // Came from a flow that needs sign-in (e.g. /communities/start)? Go back there.
+    const next = safeNext();
+    if (next) {
+      window.location.href = next;
+      return;
+    }
     try {
       const me = await cytapi.me();
       const options = rolesFor(me);
