@@ -65,6 +65,8 @@ const SLUG_REASONS: Record<string, string> = {
 export default function StartCommunityPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [plans, setPlans] = useState<CommunityPlan[]>(FALLBACK_PLANS);
+  // Payments are stubbed while billing isn't live: no card, the community opens at once.
+  const [billingLive, setBillingLive] = useState(true);
   const [plan, setPlan] = useState<CommunityPlanId | null>(null);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -105,7 +107,10 @@ export default function StartCommunityPage() {
 
     cytapi
       .communityPlans()
-      .then((r) => r.plans?.length && setPlans(r.plans))
+      .then((r) => {
+        if (r.plans?.length) setPlans(r.plans);
+        setBillingLive(r.billing_live !== false);
+      })
       .catch(() => undefined);
   }, []);
 
@@ -183,7 +188,7 @@ export default function StartCommunityPage() {
         <>
           <div className="mt-8 text-center">
             <p className="text-[12px] font-bold uppercase tracking-[2px] text-mut">
-              Step {plan ? 2 : 1} of 3
+              Step {plan ? 2 : 1} of {billingLive ? 3 : 2}
             </p>
             <h1 className="mt-2 text-[34px] font-bold leading-tight tracking-[-0.8px]">
               {plan ? (
@@ -199,7 +204,9 @@ export default function StartCommunityPage() {
             <p className="mt-2 text-mut">
               {plan
                 ? "You can change all of this later in Settings."
-                : "One plan, one community. Members always join free. Cancel any time."}
+                : billingLive
+                  ? "One plan, one community. Members always join free. Cancel any time."
+                  : "Free during beta: no card needed. Members always join free."}
             </p>
           </div>
 
@@ -325,10 +332,18 @@ export default function StartCommunityPage() {
                 disabled={!canSubmit}
                 className="cyt-gradient-bg inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-bold text-bg disabled:opacity-60"
               >
-                {busy ? "Opening checkout…" : `Continue to payment · ${formatPrice(chosen.price_cents)}/${chosen.interval}`}
+                {busy
+                  ? billingLive
+                    ? "Opening checkout…"
+                    : "Creating your community…"
+                  : billingLive
+                    ? `Continue to payment · ${formatPrice(chosen.price_cents)}/${chosen.interval}`
+                    : "Create community · free during beta"}
               </button>
               <p className="mt-3 text-center text-[12.5px] text-dim">
-                Step 3 is secure checkout with Stripe. Your community goes live as soon as payment clears.
+                {billingLive
+                  ? "Step 3 is secure checkout with Stripe. Your community goes live as soon as payment clears."
+                  : `Free during beta. Billing (${formatPrice(chosen.price_cents)}/${chosen.interval}) starts later, and you'll confirm payment yourself before any charge.`}
               </p>
             </form>
           )}

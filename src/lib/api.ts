@@ -1856,7 +1856,7 @@ export const cytapi = {
     client.post<CommunityWaitlistResponse>("/community-waitlist", body),
 
   // ---- Communities (Skool-style). Reads work signed out for public communities.
-  communityPlans: () => client.get<{ plans: CommunityPlan[] }>("/communities/plans"),
+  communityPlans: () => client.get<{ plans: CommunityPlan[]; billing_live?: boolean }>("/communities/plans"),
   communities: (q?: string) =>
     client.get<{ communities: CommunityCard[] }>(`/communities${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   myCommunities: () => client.get<{ communities: CommunityCard[] }>("/me/communities"),
