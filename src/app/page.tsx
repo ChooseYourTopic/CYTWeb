@@ -7,6 +7,8 @@ import { BRAND } from "@/lib/brand";
 import { cytapi } from "@/lib/api";
 import { TOPIC_CATALOG, WILDCARD_TOPICS } from "@/lib/topicIdeas";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { StartCommunitySection } from "@/components/community/StartCommunitySection";
+import { CommunityDivider } from "@/components/community/CommunityDivider";
 import { useSpeechInput } from "@/hooks/useSpeechInput";
 
 // Playful, business-idea placeholders that rotate through the search input so the
@@ -173,6 +175,9 @@ export default function LandingPage() {
   return (
     <main className="mx-auto max-w-[1180px] px-6">
       <SiteHeader />
+
+      <StartCommunitySection />
+      <CommunityDivider />
 
       <section className="pb-8 pt-16 text-center">
         <h1 className="mx-auto text-[46px] font-bold leading-[1.05] tracking-[-1.2px]">

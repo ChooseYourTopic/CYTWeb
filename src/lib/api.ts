@@ -1703,10 +1703,28 @@ export type PartnersOverview = {
   rollup: { count: number; recorded_cents: number };
 };
 
+/** Which homepage control a community-waitlist sign-up came from. */
+export type CommunityWaitlistSource = "homepage" | "homepage_start" | "homepage_browse";
+
+export type CommunityWaitlistSignup = {
+  email: string;
+  name?: string;
+  /** The community's topic or idea, max 240 chars. */
+  topic?: string;
+  source?: CommunityWaitlistSource;
+};
+
+export type CommunityWaitlistResponse = { status: "ok"; already: boolean };
+
 export const cytapi = {
   // Landing → seed the company from one line.
   createTopic: (topic: string) =>
     client.post<CreateTopicResponse>("/onboarding/topic", { topic }),
+
+  // Homepage "Start a community" early-access waitlist (public, X-API-Key only).
+  // A repeat sign-up for the same email is a success ({ already: true }), not an error.
+  joinCommunityWaitlist: (body: CommunityWaitlistSignup) =>
+    client.post<CommunityWaitlistResponse>("/community-waitlist", body),
 
   // Dashboard KPIs.
   dashboardSummary: () => client.get<DashboardSummary>("/dashboard/summary"),
