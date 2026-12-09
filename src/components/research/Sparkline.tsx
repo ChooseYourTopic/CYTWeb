@@ -50,18 +50,18 @@ export function Sparkline({
           )}
           <Tooltip
             contentStyle={{
-              background: "#12151d",
-              border: "1px solid #232838",
+              background: "var(--panel)",
+              border: "1px solid var(--line)",
               borderRadius: 10,
-              color: "#e8ecf5",
+              color: "var(--ink)",
               fontSize: 12,
             }}
-            labelStyle={{ color: "#8a93a7" }}
+            labelStyle={{ color: "var(--mut)" }}
           />
           <Area
             type="monotone"
             dataKey="v"
-            stroke="#6ea8fe"
+            stroke="var(--brand)"
             strokeWidth={2}
             fill="url(#cytSpark)"
           />
