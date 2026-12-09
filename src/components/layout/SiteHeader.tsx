@@ -6,19 +6,17 @@ import { useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { cytapi } from "@/lib/api";
 import { ThemeSwitch } from "./ThemeSwitch";
+import { HeaderSearch } from "./HeaderSearch";
 
 /**
- * Site-wide header, two tiers like LeadInterlink's (Dec 9 2026): a thin dark
- * strip on top (secondary pages + account links) over the main bar (logo,
- * primary page links, one call to action). It runs edge to edge and sticks to
- * the top while scrolling, even though pages render it inside their centered
- * <main>. On phones the page links fold into a Menu button.
- *
- * The strip also holds the light/dark switch (see lib/theme.ts).
- *
- * Signed out: strip ends in "Sign in"; CTA "Start free" opens account creation.
- * Signed in: strip ends in Settings (+ Admin for staff); CTA "Open dashboard",
- * and the logo returns to the dashboard.
+ * Site-wide header, two tiers like LeadInterlink's (Dec 9 2026), on every page:
+ * - Top strip: logo on the left; on the right the light/dark switch (lib/theme.ts),
+ *   secondary pages, account links (Settings, Admin for staff) and the call to
+ *   action ("Open dashboard" signed in, "Sign in" + "Start free" signed out).
+ * - Main bar: primary page links on the left, quick topic search on the right.
+ * It runs edge to edge and sticks to the top while scrolling, even though pages
+ * render it inside their centered <main>. On phones the page links fold into a
+ * Menu button next to the search box.
  */
 
 type NavLink = { href: string; label: string };
@@ -86,52 +84,36 @@ export function SiteHeader() {
 
   return (
     <header className="cyt-site-header sticky top-0 z-40 mb-4">
-      {/* Top strip */}
+      {/* Top strip: logo on the left; theme, secondary pages, account links and the call to action on the right */}
       <div className="cyt-header-top">
-        <div className="mx-auto flex h-10 max-w-[1180px] items-center justify-end gap-4 px-6 text-[13px]">
-          <ThemeSwitch />
-          <nav aria-label="More pages" className="hidden items-center gap-4 sm:flex">
-            {SECONDARY.map((l) => (
-              <Link key={l.href} href={l.href} className="cyt-strip-link" aria-current={isActive(l.href) ? "page" : undefined}>
-                {l.label}
-              </Link>
-            ))}
-          </nav>
-          {account.length > 0 && <span className="hidden h-4 w-px bg-white/20 sm:block" aria-hidden />}
-          {account.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className={`cyt-strip-link font-semibold ${l.href === "/admin" ? "!text-brand" : ""}`}
-              aria-current={isActive(l.href) ? "page" : undefined}
-            >
-              {l.label}
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      {/* Main bar */}
-      <div className="cyt-header-main">
-        <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-4 px-6">
+        <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-4 px-6 text-[13px]">
           <Link
             href={authed ? "/dashboard" : "/"}
-            className="flex items-center gap-3 text-[19px] font-bold tracking-tight"
+            className="flex shrink-0 items-center gap-2.5 text-[17px] font-bold tracking-tight text-white"
             aria-label={`${BRAND.APP_NAME} home`}
           >
-            <div className="cyt-gradient-bg grid h-[30px] w-[30px] place-items-center rounded-[9px] font-extrabold text-bg">
+            <span className="cyt-gradient-bg grid h-[28px] w-[28px] place-items-center rounded-[8px] text-[14px] font-extrabold text-bg">
               {BRAND.MARK}
-            </div>
-            {BRAND.APP_NAME}
+            </span>
+            <span className="hidden sm:inline">{BRAND.APP_NAME}</span>
           </Link>
 
-          <nav aria-label="Main" className="flex items-center gap-1">
-            {PRIMARY.map((l) => (
+          <div className="flex items-center gap-4">
+            <ThemeSwitch />
+            <nav aria-label="More pages" className="hidden items-center gap-4 lg:flex">
+              {SECONDARY.map((l) => (
+                <Link key={l.href} href={l.href} className="cyt-strip-link" aria-current={isActive(l.href) ? "page" : undefined}>
+                  {l.label}
+                </Link>
+              ))}
+            </nav>
+            {account.length > 0 && <span className="hidden h-4 w-px bg-white/20 lg:block" aria-hidden />}
+            {account.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
+                className={`cyt-strip-link hidden font-semibold sm:inline ${l.href === "/admin" ? "!text-brand" : ""}`}
                 aria-current={isActive(l.href) ? "page" : undefined}
-                className={`cyt-nav-link hidden md:inline-flex ${isActive(l.href) ? "is-active" : ""}`}
               >
                 {l.label}
               </Link>
@@ -139,21 +121,42 @@ export function SiteHeader() {
             {cta && (
               <Link
                 href={cta.href}
-                className="cyt-gradient-bg ml-2 whitespace-nowrap rounded-lg px-4 py-2 text-[13.5px] font-bold text-bg transition hover:brightness-110"
+                className="cyt-gradient-bg whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-bold text-bg transition hover:brightness-110"
               >
                 {cta.label}
               </Link>
             )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main bar: primary pages on the left, quick topic search on the right */}
+      <div className="cyt-header-main">
+        <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-4 px-6">
+          <nav aria-label="Main" className="-ml-3 hidden items-center gap-1 md:flex">
+            {PRIMARY.map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                aria-current={isActive(l.href) ? "page" : undefined}
+                className={`cyt-nav-link inline-flex ${isActive(l.href) ? "is-active" : ""}`}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            <HeaderSearch authed={authed} />
             <button
               type="button"
               onClick={() => setMenuOpen((o) => !o)}
               aria-expanded={menuOpen}
               aria-controls="cyt-mobile-menu"
-              className="ml-1 rounded-lg border border-line px-3 py-2 text-[13px] font-semibold text-mut hover:text-ink md:hidden"
+              className="shrink-0 rounded-lg border border-line px-3 py-2 text-[13px] font-semibold text-mut hover:text-ink md:hidden"
             >
               Menu
             </button>
-          </nav>
+          </div>
         </div>
 
         {menuOpen && (

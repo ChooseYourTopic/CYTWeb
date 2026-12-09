@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { SiteHeader } from "@/components/layout/SiteHeader";
 import { ArrowLeft, Share2, Copy, Check, Users, Loader2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { cytapi, ApiError, type MeProfile } from "@/lib/api";
@@ -75,7 +76,8 @@ export default function ReferPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-md px-6 pb-16">
-      <div className="flex items-center justify-between pt-8">
+      <SiteHeader />
+      <div className="flex items-center justify-between pt-4">
         <Link
           href="/dashboard"
           className="inline-flex items-center gap-1.5 text-[13px] text-mut transition-colors hover:text-ink"
