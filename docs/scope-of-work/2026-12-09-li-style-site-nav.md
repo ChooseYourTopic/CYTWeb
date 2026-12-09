@@ -49,3 +49,17 @@ Source: LIWEB `components/Nav.tsx`, `components/ThemeSwitch.tsx`, `lib/theme-boo
 - Light mode is new across ~60 pages; some spots built only for dark may still look off.
   Review on the droplet in both modes before deploy.
 - Every link from the old header is still in the new one; nothing was removed.
+
+## Update 2026-12-09 (follow-up PR `feat/header-logo-search`)
+
+Tracy, after reviewing the live header: "the logo needs to move up into the left of the header
+inline with admin and open button dashboard moves up next to admin on the right, and add a search
+box to search topics quickly", and the header should be on every page.
+
+- Logo moves into the top strip (left). "Open dashboard" / "Start free" moves into the top strip,
+  right after Settings / Admin.
+- Main bar: primary links on the left, a "Search topics" box on the right
+  (`HeaderSearch.tsx`): your own topics (signed in) plus public communities, arrow keys + Enter.
+- The topic dashboard (`/topic/[id]`) and `/refer` now show the site header too; the topic's own
+  controls (view mode, pause, "Your topics") stay just under it. `/settings/ai` and its callback
+  are redirect spinners and are left as they are.

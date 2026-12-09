@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
+import { SiteHeader } from "@/components/layout/SiteHeader";
 import { KpiTiles } from "@/components/research/KpiTiles";
 import {
   SectionTabs,
@@ -38,7 +39,6 @@ import { useFinanceSummary } from "@/hooks/useFinanceSummary";
 import { useAgentStatus } from "@/hooks/useAgentStatus";
 import { useResearchStore } from "@/store/useResearchStore";
 import { cytapi, type TopicOverview, type ViewMode, type SectionKey } from "@/lib/api";
-import { BRAND } from "@/lib/brand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -377,18 +377,9 @@ export function ResearchDashboard({
           : undefined
       }
     >
-      {/* Top bar */}
-      <header className="mb-6 mt-6 flex items-center justify-between gap-3">
-        <Link
-          href="/start"
-          className="flex items-center gap-3 text-[17px] font-bold tracking-tight text-ink"
-        >
-          <span className="cyt-gradient-bg grid h-7 w-7 place-items-center rounded-lg text-[13px] font-extrabold text-bg">
-            {BRAND.MARK}
-          </span>
-          {BRAND.APP_NAME}
-        </Link>
-
+      {/* Site-wide header (same as every other page), then this topic's own controls. */}
+      <SiteHeader />
+      <header className="mb-6 flex items-center justify-end gap-3">
         <div className="flex items-center gap-2">
           {/* Owner-only controls: a collaborator (viewing a shared topic they
               don't own) can't change the view density or pause someone else's
