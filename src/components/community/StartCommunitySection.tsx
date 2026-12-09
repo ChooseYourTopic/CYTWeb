@@ -1,9 +1,6 @@
-"use client";
-
-import { useState } from "react";
+import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import type { CommunityWaitlistSource } from "@/lib/api";
-import { CommunityWaitlistModal } from "./CommunityWaitlistModal";
+import { CommunityCoverArt } from "./CommunityCover";
 
 const PERKS = [
   { title: "Discussions", body: "Posts, comments and wins in one feed" },
@@ -13,16 +10,6 @@ const PERKS = [
 ] as const;
 
 const PREVIEW_TABS = ["Community", "Classroom", "Calendar", "Members", "Leaderboard"] as const;
-
-// Member dots around the "C" mark on the preview cover (cx, cy, color token).
-const MEMBER_DOTS = [
-  [160, 50, "var(--brand)"],
-  [150, 140, "var(--good)"],
-  [440, 45, "var(--warn)"],
-  [455, 140, "var(--brand2)"],
-  [230, 170, "var(--bad)"],
-  [380, 172, "var(--brand)"],
-] as const;
 
 function CheckIcon() {
   return (
@@ -39,64 +26,13 @@ function CheckIcon() {
   );
 }
 
-function PreviewCover() {
-  return (
-    <svg
-      viewBox="0 0 600 190"
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden="true"
-      className="absolute inset-0 h-full w-full"
-    >
-      <defs>
-        <linearGradient id="cyt-comm-cover" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#1b2a4d" />
-          <stop offset="1" stopColor="#2a1f55" />
-        </linearGradient>
-        <radialGradient id="cyt-comm-glow" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="var(--brand2)" stopOpacity="0.55" />
-          <stop offset="1" stopColor="var(--brand2)" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width="600" height="190" fill="url(#cyt-comm-cover)" />
-      <circle cx="300" cy="95" r="150" fill="url(#cyt-comm-glow)" />
-      <g stroke="var(--brand)" strokeOpacity="0.45" strokeWidth="1.5">
-        {MEMBER_DOTS.map(([x, y]) => (
-          <line key={`l-${x}-${y}`} x1="300" y1="95" x2={x} y2={y} />
-        ))}
-        <line x1="160" y1="50" x2="150" y2="140" />
-        <line x1="440" y1="45" x2="455" y2="140" />
-      </g>
-      {MEMBER_DOTS.map(([x, y, color]) => (
-        <g key={`p-${x}-${y}`}>
-          <circle cx={x} cy={y} r="15" fill={color} />
-          <circle cx={x} cy={y - 4} r="5" fill="var(--bg)" fillOpacity="0.55" />
-          <path d={`M${x - 8} ${y + 9} q8 -9 16 0`} fill="var(--bg)" fillOpacity="0.55" />
-        </g>
-      ))}
-      <circle cx="300" cy="95" r="30" fill="var(--bg)" stroke="var(--brand2)" strokeWidth="3" />
-      <text
-        x="300"
-        y="104"
-        textAnchor="middle"
-        fontSize="26"
-        fontWeight="800"
-        fill="var(--brand)"
-        fontFamily="system-ui"
-      >
-        C
-      </text>
-    </svg>
-  );
-}
-
 /**
- * Homepage "Start a community" band (sits above the existing hero). Communities are
- * not built yet, so both buttons open the early-access waitlist. The preview card is
- * an illustration only — it carries no real member counts.
+ * Homepage "Start a community" band (sits above the existing hero). "Start a
+ * community" goes to the plan picker (/communities/start, which asks the visitor to
+ * sign in first); "Browse communities" goes to /communities. The preview card is an
+ * illustration only: it carries no real member counts.
  */
 export function StartCommunitySection() {
-  const [waitlist, setWaitlist] = useState<CommunityWaitlistSource | null>(null);
-
   return (
     <section
       aria-labelledby="start-community-heading"
@@ -128,28 +64,26 @@ export function StartCommunitySection() {
         </ul>
 
         <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => setWaitlist("homepage_start")}
+          <Link
+            href="/communities/start"
             className="cyt-gradient-bg inline-flex min-h-[46px] items-center gap-2 rounded-xl px-[22px] py-3.5 text-[15px] font-bold text-bg"
           >
             Start a community
             <ArrowRight aria-hidden size={16} strokeWidth={2.5} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setWaitlist("homepage_browse")}
+          </Link>
+          <Link
+            href="/communities"
             className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-line bg-panel2 px-[22px] py-3.5 text-[15px] font-bold text-ink hover:border-[#31384c]"
           >
             Browse communities
-          </button>
+          </Link>
         </div>
       </div>
 
       <figure className="m-0">
         <div className="overflow-hidden rounded-[18px] border border-line bg-panel shadow-[0_30px_80px_-40px_#000]">
           <div className="relative h-[190px]">
-            <PreviewCover />
+            <CommunityCoverArt idSuffix="home" />
           </div>
           <div className="px-[22px] pb-[22px] pt-5">
             <div className="mb-2 flex items-center gap-3">
@@ -195,23 +129,26 @@ export function StartCommunitySection() {
                 <span className="text-[12.5px] text-mut">To join</span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setWaitlist("homepage_start")}
+            <Link
+              href="/communities/start"
               className="cyt-gradient-bg inline-flex min-h-[46px] w-full items-center justify-center rounded-xl px-[22px] py-3.5 text-[15px] font-bold text-bg"
             >
-              Join community
-            </button>
+              Start yours
+            </Link>
           </div>
         </div>
         <figcaption className="mt-2 text-center text-[12px] text-dim">
-          Example community, for illustration only
+          Example community, for illustration only. See live samples:{" "}
+          <Link href="/c/clipping" className="text-mut underline-offset-2 hover:text-ink hover:underline">
+            Clipping Lab
+          </Link>{" "}
+          ·{" "}
+          <Link href="/c/fantasy-sports" className="text-mut underline-offset-2 hover:text-ink hover:underline">
+            Fantasy Sports Tracker
+          </Link>
         </figcaption>
       </figure>
 
-      {waitlist && (
-        <CommunityWaitlistModal source={waitlist} onClose={() => setWaitlist(null)} />
-      )}
     </section>
   );
 }

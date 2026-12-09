@@ -47,11 +47,14 @@ export function SiteHeader() {
         {BRAND.APP_NAME}
       </Link>
 
-      <nav className="flex items-center gap-[18px] text-[13.5px] text-mut">
+      <nav className="flex flex-wrap items-center justify-end gap-x-[18px] gap-y-1 text-[13.5px] text-mut">
         {authed === null ? null : authed ? (
           <>
             <Link href="/start" className={linkCls}>
               How it works
+            </Link>
+            <Link href="/communities" className={linkCls}>
+              Communities
             </Link>
             <Link href="/leaderboard" className={linkCls}>
               Leaderboard
@@ -81,6 +84,9 @@ export function SiteHeader() {
           <>
             <Link href="/start" className={linkCls}>
               How it works
+            </Link>
+            <Link href="/communities" className={linkCls}>
+              Communities
             </Link>
             <Link href="/signin" className={linkCls}>
               Sign in

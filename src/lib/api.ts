@@ -1703,6 +1703,135 @@ export type PartnersOverview = {
   rollup: { count: number; recorded_cents: number };
 };
 
+/* ------------------------------ Communities ------------------------------ */
+
+export type CommunityPlanId = "fun" | "business";
+
+export type CommunityPlan = {
+  id: CommunityPlanId;
+  name: string;
+  price_cents: number;
+  interval: string;
+  max_courses: number | null;
+  staff_roles: boolean;
+  analytics: boolean;
+  link_topic: boolean;
+};
+
+export type CommunityCard = {
+  id: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  topic: string | null;
+  cover_url: string | null;
+  visibility: "public" | "private";
+  plan: CommunityPlanId;
+  plan_name: string;
+  is_sample: boolean;
+  members_count: number;
+  status?: string;
+  role?: CommunityRole | null;
+};
+
+export type CommunityRole = "owner" | "admin" | "moderator" | "member";
+
+export type CommunityPerson = { id: number | null; name: string };
+
+export type CommunityDetail = {
+  community: CommunityCard & {
+    status: string;
+    categories: string[];
+    linked_topic: { id: number; name: string } | null;
+    owner: CommunityPerson;
+    created_at: string | null;
+    features: { max_courses: number | null; staff_roles: boolean; analytics: boolean; link_topic: boolean };
+  };
+  viewer: {
+    signed_in: boolean;
+    user_id: number | null;
+    is_member: boolean;
+    role: CommunityRole | null;
+    points: number | null;
+    level: number | null;
+    can_view_content: boolean;
+  };
+};
+
+export type CommunityPostItem = {
+  id: number;
+  title: string;
+  body: string;
+  category: string | null;
+  pinned: boolean;
+  author: CommunityPerson;
+  likes_count: number;
+  comments_count: number;
+  liked: boolean;
+  created_at: string | null;
+};
+
+export type CommunityCommentItem = {
+  id: number;
+  body: string;
+  author: CommunityPerson;
+  likes_count: number;
+  liked: boolean;
+  created_at: string | null;
+};
+
+export type CommunityCourseItem = {
+  id: number;
+  title: string;
+  description: string | null;
+  lessons: { id: number; title: string; body: string | null; video_url: string | null }[];
+};
+
+export type CommunityEventItem = {
+  id: number;
+  title: string;
+  description: string | null;
+  starts_at: string | null;
+  duration_minutes: number;
+  location_url: string | null;
+  past: boolean;
+};
+
+export type CommunityMemberItem = CommunityPerson & {
+  role: CommunityRole;
+  points: number;
+  level: number;
+  joined_at: string | null;
+};
+
+export type CommunityLeaderboard = {
+  leaders: (CommunityPerson & { rank: number; points: number; level: number })[];
+  levels: { level: number; min_points: number; members: number; percent: number }[];
+  me: { points: number; level: number; next_level_at: number | null } | null;
+};
+
+export type CommunityAnalytics = {
+  members_total: number;
+  members_new_7d: number;
+  members_new_30d: number;
+  active_members_30d: number;
+  posts_total: number;
+  posts_30d: number;
+  comments_30d: number;
+};
+
+export type CommunityCheckout = { url: string; id: string | null; simulated: boolean };
+
+export type CreateCommunityInput = {
+  plan: CommunityPlanId;
+  name: string;
+  slug: string;
+  description?: string;
+  topic?: string;
+  cover_url?: string;
+  visibility: "public" | "private";
+};
+
 /** Which homepage control a community-waitlist sign-up came from. */
 export type CommunityWaitlistSource = "homepage" | "homepage_start" | "homepage_browse";
 
@@ -1725,6 +1854,65 @@ export const cytapi = {
   // A repeat sign-up for the same email is a success ({ already: true }), not an error.
   joinCommunityWaitlist: (body: CommunityWaitlistSignup) =>
     client.post<CommunityWaitlistResponse>("/community-waitlist", body),
+
+  // ---- Communities (Skool-style). Reads work signed out for public communities.
+  communityPlans: () => client.get<{ plans: CommunityPlan[]; billing_live?: boolean }>("/communities/plans"),
+  communities: (q?: string) =>
+    client.get<{ communities: CommunityCard[] }>(`/communities${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  myCommunities: () => client.get<{ communities: CommunityCard[] }>("/me/communities"),
+  communitySlugAvailable: (slug: string) =>
+    client.get<{ available: boolean; slug: string; reason: string | null }>(
+      `/communities/slug-available?slug=${encodeURIComponent(slug)}`,
+    ),
+  createCommunity: (body: CreateCommunityInput) =>
+    client.post<{ community: CommunityCard; checkout: CommunityCheckout }>("/me/communities", body),
+  resumeCommunityCheckout: (slug: string) =>
+    client.post<{ checkout: CommunityCheckout }>(`/me/communities/${encodeURIComponent(slug)}/checkout`),
+  community: (slug: string) => client.get<CommunityDetail>(`/communities/${encodeURIComponent(slug)}`),
+  updateCommunity: (slug: string, body: Partial<CreateCommunityInput> & { categories?: string[]; linked_company_id?: number | null }) =>
+    client.patch<CommunityDetail>(`/communities/${encodeURIComponent(slug)}`, body),
+  joinCommunity: (slug: string) => client.post<{ role: CommunityRole }>(`/communities/${encodeURIComponent(slug)}/join`),
+  leaveCommunity: (slug: string) => client.del<{ left: boolean }>(`/communities/${encodeURIComponent(slug)}/membership`),
+  communityPosts: (slug: string, category?: string, page = 1) =>
+    client.get<{ posts: CommunityPostItem[]; categories: string[]; page: number; has_more: boolean }>(
+      `/communities/${encodeURIComponent(slug)}/posts?page=${page}${category ? `&category=${encodeURIComponent(category)}` : ""}`,
+    ),
+  communityPost: (slug: string, id: number) =>
+    client.get<{ post: CommunityPostItem & { comments: CommunityCommentItem[] } }>(
+      `/communities/${encodeURIComponent(slug)}/posts/${id}`,
+    ),
+  createCommunityPost: (slug: string, body: { title: string; body: string; category?: string | null; pinned?: boolean }) =>
+    client.post<{ post: CommunityPostItem }>(`/communities/${encodeURIComponent(slug)}/posts`, body),
+  updateCommunityPost: (slug: string, id: number, body: { pinned?: boolean; title?: string; body?: string }) =>
+    client.patch<{ post: CommunityPostItem }>(`/communities/${encodeURIComponent(slug)}/posts/${id}`, body),
+  deleteCommunityPost: (slug: string, id: number) =>
+    client.del<{ deleted: boolean }>(`/communities/${encodeURIComponent(slug)}/posts/${id}`),
+  commentOnCommunityPost: (slug: string, id: number, body: string) =>
+    client.post<{ comment: CommunityCommentItem }>(`/communities/${encodeURIComponent(slug)}/posts/${id}/comments`, { body }),
+  likeCommunityPost: (slug: string, id: number) =>
+    client.post<{ liked: boolean; likes_count: number }>(`/communities/${encodeURIComponent(slug)}/posts/${id}/like`),
+  likeCommunityComment: (slug: string, id: number) =>
+    client.post<{ liked: boolean; likes_count: number }>(`/communities/${encodeURIComponent(slug)}/comments/${id}/like`),
+  communityCourses: (slug: string) =>
+    client.get<{ courses: CommunityCourseItem[]; max_courses: number | null; linked_topic: { id: number; name: string } | null }>(
+      `/communities/${encodeURIComponent(slug)}/courses`,
+    ),
+  createCommunityCourse: (slug: string, body: { title: string; description?: string }) =>
+    client.post<{ course: CommunityCourseItem }>(`/communities/${encodeURIComponent(slug)}/courses`, body),
+  createCommunityLesson: (slug: string, courseId: number, body: { title: string; body?: string; video_url?: string }) =>
+    client.post(`/communities/${encodeURIComponent(slug)}/courses/${courseId}/lessons`, body),
+  communityEvents: (slug: string) =>
+    client.get<{ events: CommunityEventItem[] }>(`/communities/${encodeURIComponent(slug)}/events`),
+  createCommunityEvent: (slug: string, body: { title: string; description?: string; starts_at: string; duration_minutes?: number; location_url?: string }) =>
+    client.post(`/communities/${encodeURIComponent(slug)}/events`, body),
+  communityMembers: (slug: string) =>
+    client.get<{ total: number; members: CommunityMemberItem[] }>(`/communities/${encodeURIComponent(slug)}/members`),
+  setCommunityRole: (slug: string, userId: number, role: Exclude<CommunityRole, "owner">) =>
+    client.put(`/communities/${encodeURIComponent(slug)}/members/${userId}/role`, { role }),
+  communityLeaderboard: (slug: string) =>
+    client.get<CommunityLeaderboard>(`/communities/${encodeURIComponent(slug)}/leaderboard`),
+  communityAnalytics: (slug: string) =>
+    client.get<CommunityAnalytics>(`/communities/${encodeURIComponent(slug)}/analytics`),
 
   // Dashboard KPIs.
   dashboardSummary: () => client.get<DashboardSummary>("/dashboard/summary"),
