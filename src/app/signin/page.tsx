@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -133,6 +133,15 @@ export default function SignInPage() {
   // Multi-role chooser: after login we read the account's roles and, when it holds
   // more than one, prompt which view to enter. A single-role account routes straight.
   const [roleOptions, setRoleOptions] = useState<RoleOption[] | null>(null);
+
+  // "Start free" in the site header links here with ?mode=register: open the
+  // email form straight on account creation.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mode") === "register") {
+      setEmailMode(true);
+      setRegistering(true);
+    }
+  }, []);
 
   // After any successful sign-in, read the account's roles. More than one door →
   // show the chooser; exactly one → go straight there. Fail-soft to the dashboard.
