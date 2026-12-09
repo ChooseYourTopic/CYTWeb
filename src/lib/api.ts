@@ -3,6 +3,7 @@
 // try/catch and fall back to skeletons when the backend is not up.
 
 import { getRef } from "./ref";
+import type { OAuthProvider } from "./oauth";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "";
@@ -2164,6 +2165,18 @@ export const cytapi = {
     // via the 401 interceptor; exposed for explicit use too).
     refresh: () => client.post<{ authenticated: boolean }>("/auth/refresh"),
     logout: () => client.post<void>("/auth/logout"),
+    // "Continue with Google" (OpenID Connect; CYTAPI holds the client secret). providers =
+    // which buttons to show; oauthExchange = hand the returned code to CYTAPI, which verifies
+    // the Google id_token, links/creates the account and sets the session cookies.
+    oauthProviders: () => client.get<{ providers: OAuthProvider[] }>("/auth/oauth/providers"),
+    oauthExchange: (
+      provider: string,
+      payload: { code: string; redirect_uri: string; code_verifier: string; nonce: string },
+    ) =>
+      client.post<{ authenticated: boolean; email?: string; is_admin?: boolean; created?: boolean }>(
+        `/auth/oauth/${encodeURIComponent(provider)}/exchange`,
+        { ...payload, ref: getRef() },
+      ),
   },
 
   // The signed-in user's own surfaces (session-backed; require credentials).
