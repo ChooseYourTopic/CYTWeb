@@ -1858,6 +1858,8 @@ export type CommunityWaitlistSignup = {
 
 export type CommunityWaitlistResponse = { status: "ok"; already: boolean };
 
+export type FastTrackCodeResponse = { code: string; issued_at: string | null };
+
 export const cytapi = {
   // Landing → seed the company from one line.
   createTopic: (topic: string) =>
@@ -1867,6 +1869,11 @@ export const cytapi = {
   // A repeat sign-up for the same email is a success ({ already: true }), not an error.
   joinCommunityWaitlist: (body: CommunityWaitlistSignup) =>
     client.post<CommunityWaitlistResponse>("/community-waitlist", body),
+
+  // Homepage "+" badge → "Yes". One code per signed-in user; `held` is the code this
+  // browser already has, so signing in later attaches it to the account.
+  fastTrackCode: (held?: string) =>
+    client.post<FastTrackCodeResponse>("/fast-track-codes", held ? { code: held } : {}),
 
   // ---- Communities (Skool-style). Reads work signed out for public communities.
   communityPlans: () => client.get<{ plans: CommunityPlan[]; billing_live?: boolean }>("/communities/plans"),
