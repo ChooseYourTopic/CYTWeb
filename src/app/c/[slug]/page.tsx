@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedNotice } from "@/components/access/LockedNotice";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -182,16 +183,11 @@ export default function CommunityPage() {
             {tab === "About" ? (
               <AboutTab detail={detail} onSaved={setDetail} />
             ) : !viewer.signed_in ? (
-              <div className="rounded-[14px] border border-line bg-panel p-8 text-center">
-                <Lock aria-hidden size={22} className="mx-auto text-dim" />
-                <p className="mt-2 text-mut">Sign in or create a free account to see this community&apos;s posts, courses, events and members.</p>
-                <Link
-                  href={`/signin?next=${encodeURIComponent(`/c/${community.slug}`)}`}
-                  className="cyt-gradient-bg mt-4 inline-flex min-h-[40px] items-center rounded-lg px-4 py-2 text-[13.5px] font-bold text-bg"
-                >
-                  Sign in
-                </Link>
-              </div>
+              <LockedNotice
+                feature="community_content"
+                compact
+                message="Sign in or create a free account to see this community's posts, courses, events and members."
+              />
             ) : !viewer.can_view_content ? (
               <div className="rounded-[14px] border border-line bg-panel p-8 text-center">
                 <Lock aria-hidden size={22} className="mx-auto text-dim" />

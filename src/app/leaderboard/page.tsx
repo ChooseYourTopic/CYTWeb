@@ -1,5 +1,6 @@
 "use client";
 
+import { GuestGate } from "@/components/access/GuestGate";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -99,7 +100,7 @@ function BoardRow({ e }: { e: LeaderboardEntry }) {
   );
 }
 
-export default function LeaderboardPage() {
+function LeaderboardPage() {
   const router = useRouter();
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -335,5 +336,14 @@ export default function LeaderboardPage() {
         )}
       </section>
     </main>
+  );
+}
+
+/** Licensing gate: guests see a lock prompt here instead of being sent to sign in. */
+export default function LeaderboardPageGated() {
+  return (
+    <GuestGate feature="leaderboard">
+      <LeaderboardPage />
+    </GuestGate>
   );
 }

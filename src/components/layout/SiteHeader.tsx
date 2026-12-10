@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { cytapi } from "@/lib/api";
+import { exitGuestMode, isGuestMode } from "@/lib/access";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { HeaderSearch } from "./HeaderSearch";
 
@@ -42,6 +43,7 @@ export function SiteHeader() {
   // null = unknown (don't flash the wrong nav, e.g. "Sign in" on the dashboard).
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [staff, setStaff] = useState(false);
+  const [guest, setGuest] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname() ?? "/";
 
@@ -56,7 +58,10 @@ export function SiteHeader() {
         }
       })
       .catch(() => {
-        if (!cancelled) setAuthed(false);
+        if (!cancelled) {
+          setAuthed(false);
+          setGuest(isGuestMode());
+        }
       });
     return () => {
       cancelled = true;
@@ -118,6 +123,21 @@ export function SiteHeader() {
                 {l.label}
               </Link>
             ))}
+            {guest && (
+              <span className="hidden items-center gap-2 sm:inline-flex">
+                <span className="rounded-full border border-white/25 px-2 py-0.5 text-[11.5px] font-semibold text-white/80">Guest</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exitGuestMode();
+                    window.location.href = "/";
+                  }}
+                  className="cyt-strip-link text-[12.5px]"
+                >
+                  Exit guest
+                </button>
+              </span>
+            )}
             {cta && (
               <Link
                 href={cta.href}

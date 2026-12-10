@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { LockedNotice } from "@/components/access/LockedNotice";
+import { isGuestMode } from "@/lib/access";
 import { formatPrice } from "@/components/community/CommunityCover";
 import { parseJoinPrice } from "@/lib/communityPrice";
 import {
@@ -65,6 +67,9 @@ const SLUG_REASONS: Record<string, string> = {
  */
 export default function StartCommunityPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
+  // Guest mode ("Continue as Guest"): plans are visible, creating one is locked.
+  const [guest, setGuest] = useState(false);
+  const [guestLock, setGuestLock] = useState(false);
   const [plans, setPlans] = useState<CommunityPlan[]>(FALLBACK_PLANS);
   // Payments are stubbed while billing isn't live: no card, the community opens at once.
   const [billingLive, setBillingLive] = useState(true);
@@ -104,6 +109,11 @@ export default function StartCommunityPage() {
       })
       .catch(() => {
         setAuthed(false);
+        if (isGuestMode()) {
+          setGuest(true);
+          setPlan(null);
+          return;
+        }
         const back = `/communities/start${window.location.search}`;
         window.location.href = `/signin?next=${encodeURIComponent(back)}`;
       });
@@ -188,7 +198,7 @@ export default function StartCommunityPage() {
         <p className="mt-16 flex items-center justify-center gap-2 text-mut">
           <Loader2 className="animate-spin" size={16} aria-hidden /> Checking your account…
         </p>
-      ) : authed === false ? (
+      ) : authed === false && !guest ? (
         <p className="mt-16 text-center text-mut">Taking you to sign in…</p>
       ) : (
         <>
@@ -222,6 +232,17 @@ export default function StartCommunityPage() {
             </p>
           )}
 
+          {guest &&
+            (guestLock ? (
+              <div className="mx-auto mt-6 max-w-xl">
+                <LockedNotice feature="community_create" compact />
+              </div>
+            ) : (
+              <p className="mx-auto mt-5 max-w-xl rounded-xl border border-line bg-panel2 px-4 py-3 text-center text-[13.5px] text-mut">
+                You&apos;re browsing as a guest. Compare the plans here; sign in to start your community.
+              </p>
+            ))}
+
           {!plan || !chosen ? (
             <div className="mx-auto mt-8 grid max-w-3xl grid-cols-1 gap-5 md:grid-cols-2">
               {plans.map((p) => {
@@ -249,7 +270,7 @@ export default function StartCommunityPage() {
                     </ul>
                     <button
                       type="button"
-                      onClick={() => setPlan(p.id)}
+                      onClick={() => (guest ? setGuestLock(true) : setPlan(p.id))}
                       className={`mt-6 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-bold ${
                         featured ? "cyt-gradient-bg text-bg" : "border border-line bg-panel2 text-ink hover:border-[#31384c]"
                       }`}
