@@ -88,7 +88,7 @@ export function SiteHeader() {
       <div className="cyt-header-top">
         <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-4 px-6 text-[13px]">
           <Link
-            href={authed ? "/dashboard" : "/"}
+            href="/"
             className="flex shrink-0 items-center gap-2.5 text-[17px] font-bold tracking-tight text-white"
             aria-label={`${BRAND.APP_NAME} home`}
           >
