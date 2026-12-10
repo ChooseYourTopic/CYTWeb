@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cytapi, type CommunityAnalytics, type CommunityDetail, type MyTopic } from "@/lib/api";
+import { centsToInput, formatJoinPrice, parseJoinPrice } from "@/lib/communityPrice";
 
 /** About: description + facts. Admins also get Settings; Business admins get analytics. */
 export function AboutTab({ detail, onSaved }: { detail: CommunityDetail; onSaved: (d: CommunityDetail) => void }) {
@@ -18,6 +19,7 @@ export function AboutTab({ detail, onSaved }: { detail: CommunityDetail; onSaved
           <Fact label="Visibility" value={community.visibility === "public" ? "Public" : "Private"} />
           <Fact label="Owner" value={community.owner.name} />
           <Fact label="Members" value={String(community.members_count)} />
+          <Fact label="Price to join" value={formatJoinPrice(community.join_price_cents)} />
         </dl>
         {community.is_sample && (
           <p className="mt-4 text-[12.5px] text-dim">This is a sample community run by the ChooseYourTopic team to show how communities work.</p>
@@ -47,6 +49,9 @@ function Settings({ detail, onSaved }: { detail: CommunityDetail; onSaved: (d: C
   const [visibility, setVisibility] = useState(c.visibility);
   const [categories, setCategories] = useState(c.categories.join(", "));
   const [linked, setLinked] = useState<number | "">(c.linked_topic?.id ?? "");
+  const [price, setPrice] = useState(centsToInput(c.join_price_cents));
+  const isOwner = detail.viewer.role === "owner";
+  const canPrice = isOwner && (c.features.paid_joins ?? c.plan === "business");
   const [topics, setTopics] = useState<MyTopic[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,6 +67,12 @@ function Settings({ detail, onSaved }: { detail: CommunityDetail; onSaved: (d: C
     setBusy(true);
     setMsg(null);
     const cats = categories.split(",").map((s) => s.trim()).filter(Boolean);
+    const priceCents = parseJoinPrice(price);
+    if (canPrice && priceCents === null) {
+      setBusy(false);
+      setMsg("Price must be blank (free) or between $1 and $999.");
+      return;
+    }
     try {
       const updated = await cytapi.updateCommunity(c.slug, {
         name: name.trim(),
@@ -70,6 +81,7 @@ function Settings({ detail, onSaved }: { detail: CommunityDetail; onSaved: (d: C
         cover_url: cover.trim() || undefined,
         visibility,
         categories: cats,
+        ...(canPrice && priceCents !== null ? { join_price_cents: priceCents } : {}),
         ...(c.features.link_topic && detail.viewer.role === "owner" ? { linked_company_id: linked === "" ? null : linked } : {}),
       });
       onSaved(updated);
@@ -95,6 +107,12 @@ function Settings({ detail, onSaved }: { detail: CommunityDetail; onSaved: (d: C
             <option value="private">Private</option>
           </select>
         </label>
+        {canPrice && (
+          <label className="text-[13px] font-semibold md:col-span-2">Price to join <span className="font-normal text-dim">(USD per month, blank = free)</span>
+            <input inputMode="decimal" maxLength={7} value={price} onChange={(e) => setPrice(e.target.value)} className="cyt-input mt-1" placeholder="Free" />
+            <span className="mt-1 block text-[12px] font-normal text-dim">New members pay this when they join. Current members keep what they joined at.</span>
+          </label>
+        )}
         <label className="text-[13px] font-semibold md:col-span-2">Post categories <span className="font-normal text-dim">(comma separated)</span>
           <input value={categories} onChange={(e) => setCategories(e.target.value)} className="cyt-input mt-1" />
         </label>
