@@ -69,8 +69,8 @@ export default function CommunityPage() {
       load();
     } catch (e) {
       setNotice(
-        e instanceof ApiError && e.status === 402
-          ? "Payment didn't go through. Please try again."
+        e instanceof ApiError && e.status === 502
+          ? "Checkout is unavailable right now. Please try again in a few minutes."
           : "Couldn't join just now. Please try again.",
       );
     } finally {
