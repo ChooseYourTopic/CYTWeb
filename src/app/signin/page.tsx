@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { cytapi } from "@/lib/api";
+import { oauthErrorMessage } from "@/lib/oauth";
+import { OAuthButtons } from "@/components/auth/OAuthButtons";
 
 /**
  * Country dialing codes for the sign-in selector. Kept short and NANP-first
@@ -165,6 +167,22 @@ export default function SignInPage() {
       window.location.href = "/dashboard";
     }
   }
+
+  // Back from "Continue with Google" (/signin/oauth/[provider]): CYTAPI already set the
+  // session, so finish exactly like the other doors (?next or the role chooser); or show why
+  // it didn't work.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const oauthError = oauthErrorMessage(q.get("oauth_error"));
+    if (oauthError) {
+      setError(oauthError);
+    } else if (q.get("oauth") === "done") {
+      setBusy(true);
+      afterAuth();
+    }
+    // Runs once on arrival; afterAuth only reads the URL and the session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Enter a chosen role: remember it (so the app can reflect the active view and
   // offer a later "switch role") and navigate to that door.
@@ -325,6 +343,8 @@ export default function SignInPage() {
                   : "Use your email or nickname and password."}
               </p>
 
+              <OAuthButtons next={safeNext()} />
+
               <label className="mt-6 block text-[12px] uppercase tracking-wider text-dim">
                 {registering ? "Email" : "Email or nickname"}
               </label>
@@ -426,6 +446,8 @@ export default function SignInPage() {
                 Enter your mobile number and we&apos;ll text you a one-time code.
                 No password to remember.
               </p>
+
+              <OAuthButtons next={safeNext()} />
 
               <label
                 htmlFor="phone"
