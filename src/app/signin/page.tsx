@@ -70,9 +70,9 @@ function rolesFor(me: { is_admin?: boolean; is_support?: boolean }): RoleOption[
   const opts: RoleOption[] = [
     {
       key: "user",
-      label: "My topics",
-      desc: "Your dashboard — run your own AI companies.",
-      href: "/dashboard",
+      label: "Home",
+      desc: "Start on the home page. Your dashboard is one click away.",
+      href: "/",
       Icon: LayoutDashboard,
     },
   ];
@@ -144,7 +144,7 @@ export default function SignInPage() {
   }, []);
 
   // After any successful sign-in, read the account's roles. More than one door →
-  // show the chooser; exactly one → go straight there. Fail-soft to the dashboard.
+  // show the chooser; exactly one → go straight there. Signed-in users land on the home page.
   async function afterAuth() {
     // Came from a flow that needs sign-in (e.g. /communities/start)? Go back there.
     const next = safeNext();
@@ -162,7 +162,7 @@ export default function SignInPage() {
       }
       enterRole(options[0]);
     } catch {
-      window.location.href = "/dashboard";
+      window.location.href = "/";
     }
   }
 

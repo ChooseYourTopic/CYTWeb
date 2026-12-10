@@ -33,6 +33,7 @@ export default function CommunityPage() {
       .community(slug)
       .then((d) => {
         setDetail(d);
+        if (!d.viewer.signed_in) setTab("About");
         setState("ready");
       })
       .catch((e) => setState(e instanceof ApiError && e.status === 404 ? "missing" : "error"));
@@ -180,6 +181,17 @@ export default function CommunityPage() {
           <div role="tabpanel" aria-label={tab}>
             {tab === "About" ? (
               <AboutTab detail={detail} onSaved={setDetail} />
+            ) : !viewer.signed_in ? (
+              <div className="rounded-[14px] border border-line bg-panel p-8 text-center">
+                <Lock aria-hidden size={22} className="mx-auto text-dim" />
+                <p className="mt-2 text-mut">Sign in or create a free account to see this community&apos;s posts, courses, events and members.</p>
+                <Link
+                  href={`/signin?next=${encodeURIComponent(`/c/${community.slug}`)}`}
+                  className="cyt-gradient-bg mt-4 inline-flex min-h-[40px] items-center rounded-lg px-4 py-2 text-[13.5px] font-bold text-bg"
+                >
+                  Sign in
+                </Link>
+              </div>
             ) : !viewer.can_view_content ? (
               <div className="rounded-[14px] border border-line bg-panel p-8 text-center">
                 <Lock aria-hidden size={22} className="mx-auto text-dim" />
