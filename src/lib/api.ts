@@ -2435,6 +2435,14 @@ export const cytapi = {
     show_nickname?: boolean;
     email?: string | null;
   }) => client.put<MeProfile>("/me", patch),
+  // Add a phone number to an account that has none: text a code, then save the
+  // number once the code checks out (it becomes an SMS sign-in identity).
+  phone: {
+    request: (phone: string) =>
+      client.post<{ sent: boolean }>("/me/phone/request", { phone }),
+    verify: (phone: string, code: string) =>
+      client.post<{ phone: string }>("/me/phone/verify", { phone, code }),
+  },
   updatePassword: (patch: {
     current_password?: string;
     password: string;
