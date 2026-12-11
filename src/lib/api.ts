@@ -2189,6 +2189,17 @@ export const cytapi = {
         identifier,
         password,
       }),
+    // Forgot password: always answers the same generic message (no enumeration).
+    forgotPassword: (email: string) =>
+      client.post<{ sent: boolean; message: string }>("/auth/password/forgot", {
+        email,
+      }),
+    resetPassword: (token: string, password: string, passwordConfirmation: string) =>
+      client.post<{ reset: boolean }>("/auth/password/reset", {
+        token,
+        password,
+        password_confirmation: passwordConfirmation,
+      }),
     register: (payload: {
       email: string;
       password: string;
