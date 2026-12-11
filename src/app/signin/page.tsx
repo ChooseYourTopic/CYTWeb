@@ -416,9 +416,23 @@ export default function SignInPage() {
                 </>
               )}
 
-              <label className="mt-4 block text-[12px] uppercase tracking-wider text-dim">
-                Password
-              </label>
+              <div className="mt-4 flex items-baseline justify-between">
+                <label className="block text-[12px] uppercase tracking-wider text-dim">
+                  Password
+                </label>
+                {!registering && (
+                  <Link
+                    href={
+                      identifier.includes("@")
+                        ? `/forgot-password?email=${encodeURIComponent(identifier.trim())}`
+                        : "/forgot-password"
+                    }
+                    className="text-[12.5px] text-brand hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                )}
+              </div>
               <div className="relative mt-2">
                 <input
                   type={showPassword ? "text" : "password"}
