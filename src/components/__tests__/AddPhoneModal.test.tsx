@@ -44,15 +44,15 @@ describe("AddPhoneModal", () => {
     expect(phoneApi.request).not.toHaveBeenCalled();
   });
 
-  it("says when the number is on another account", async () => {
+  it("says when the account already has a number", async () => {
     phoneApi.request.mockRejectedValue(
-      new ApiError(409, 'API 409: {"error":"phone_taken"}'),
+      new ApiError(409, 'API 409: {"error":"phone_already_set"}'),
     );
     render(<AddPhoneModal onClose={() => {}} onSaved={() => {}} />);
     fireEvent.change(screen.getByPlaceholderText("(555) 123-4567"), {
       target: { value: "5551234567" },
     });
     fireEvent.click(screen.getByRole("button", { name: /text me a code/i }));
-    expect(await screen.findByText(/already on another account/i)).toBeInTheDocument();
+    expect(await screen.findByText(/already has a phone number/i)).toBeInTheDocument();
   });
 });

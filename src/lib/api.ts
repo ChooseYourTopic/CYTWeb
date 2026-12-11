@@ -1860,6 +1860,20 @@ export type CommunityWaitlistResponse = { status: "ok"; already: boolean };
 
 export type FastTrackCodeResponse = { code: string; issued_at: string | null };
 
+/** One account offered by the SMS sign-in picker (email arrives masked). */
+export type SmsAccountChoice = {
+  id: number;
+  display_name: string | null;
+  email: string | null;
+  account_number: string | null;
+};
+
+export type SmsVerifyResult = {
+  authenticated: boolean;
+  choose_account?: boolean;
+  accounts?: SmsAccountChoice[];
+};
+
 export const cytapi = {
   // Landing → seed the company from one line.
   createTopic: (topic: string) =>
@@ -2150,12 +2164,17 @@ export const cytapi = {
   auth: {
     requestSmsCode: (phone: string) =>
       client.post<{ sent: boolean }>("/auth/sms/request", { phone }),
+    // When the number is on several accounts the code still checks out, but the
+    // API answers choose_account + the accounts instead of signing in; finish with
+    // chooseSmsAccount(id).
     verifySmsCode: (phone: string, code: string) =>
-      client.post<{ authenticated: boolean }>("/auth/sms/verify", {
+      client.post<SmsVerifyResult>("/auth/sms/verify", {
         phone,
         code,
         ref: getRef(),
       }),
+    chooseSmsAccount: (userId: number) =>
+      client.post<{ authenticated: boolean }>("/auth/sms/choose", { user_id: userId }),
     session: () =>
       client.get<{
         authenticated: boolean;

@@ -18,8 +18,6 @@ function apiErrorCode(e: unknown): string | null {
 
 function messageFor(e: unknown, fallback: string): string {
   switch (apiErrorCode(e)) {
-    case "phone_taken":
-      return "That number is already on another account.";
     case "phone_already_set":
       return "Your account already has a phone number.";
     case "invalid_code":
