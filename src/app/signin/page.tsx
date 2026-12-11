@@ -1,5 +1,6 @@
 "use client";
 
+import { enterGuestMode, exitGuestMode, safeNextPath } from "@/lib/access";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -104,9 +105,18 @@ function rolesFor(me: { is_admin?: boolean; is_support?: boolean }): RoleOption[
  */
 function safeNext(): string | null {
   if (typeof window === "undefined") return null;
-  const next = new URLSearchParams(window.location.search).get("next");
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
-  return next;
+  return safeNextPath(new URLSearchParams(window.location.search).get("next"));
+}
+
+/**
+ * "Continue as Guest": browse the portal without an account. Gated areas show a
+ * lock and "Sign in / upgrade to unlock" (lib/access.ts). Goes back to ?next= when
+ * that page is open to guests, otherwise to the home page.
+ */
+function continueAsGuest() {
+  enterGuestMode();
+  const next = safeNext();
+  window.location.href = next ?? "/";
 }
 
 /**
@@ -150,6 +160,8 @@ export default function SignInPage() {
   // After any successful sign-in, read the account's roles. More than one door →
   // show the chooser; exactly one → go straight there. Signed-in users land on the home page.
   async function afterAuth() {
+    // A guest who signs in becomes a real account: drop the guest flag.
+    exitGuestMode();
     // Came from a flow that needs sign-in (e.g. /communities/start)? Go back there.
     const next = safeNext();
     if (next) {
@@ -639,6 +651,21 @@ export default function SignInPage() {
             </>
           )}
         </div>
+
+        {!roleOptions && (
+          <button
+            type="button"
+            onClick={continueAsGuest}
+            className="mt-4 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border border-line bg-panel2 px-5 py-3 text-[15px] font-semibold text-ink transition-colors hover:border-[#31384c]"
+          >
+            Continue as Guest
+          </button>
+        )}
+        {!roleOptions && (
+          <p className="mt-2 text-center text-[12.5px] text-dim">
+            Look around without an account. Some areas stay locked until you sign in.
+          </p>
+        )}
 
         <p className="mx-auto mt-5 max-w-md text-center text-[12px] text-dim">
           By continuing you agree to the ChooseYourTopic Terms and Privacy

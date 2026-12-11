@@ -1,5 +1,6 @@
 "use client";
 
+import { GuestGate } from "@/components/access/GuestGate";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -95,7 +96,7 @@ function Card({
   );
 }
 
-export default function SettingsPage() {
+function SettingsPage() {
   const router = useRouter();
   const [me, setMe] = useState<MeProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1804,5 +1805,14 @@ function Field({
       </span>
       {children}
     </label>
+  );
+}
+
+/** Licensing gate: guests see a lock prompt here instead of being sent to sign in. */
+export default function SettingsPageGated() {
+  return (
+    <GuestGate feature="settings">
+      <SettingsPage />
+    </GuestGate>
   );
 }
