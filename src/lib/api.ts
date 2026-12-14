@@ -2746,6 +2746,11 @@ export const cytapi = {
         `/admin/audit${qs ? `?${qs}` : ""}`,
       );
     },
+    // "View as": look at the app as one user sees it. The API refuses every change meanwhile.
+    viewAs: () => client.get<{ user: { id: number; name: string } | null }>("/admin/view-as"),
+    startViewAs: (id: number, reason: string) =>
+      client.post<{ user: { id: number; name: string } | null }>(`/admin/users/${id}/view-as`, { reason }),
+    stopViewAs: () => client.del<{ user: null }>("/admin/view-as"),
     accessChanges: (id: number) => client.get<{ data: AccessChange[] }>(`/admin/users/${id}/access-changes`),
     companies: () => client.get<{ data: AdminCompanyRow[] }>("/admin/companies"),
     activity: (limit = 100) =>

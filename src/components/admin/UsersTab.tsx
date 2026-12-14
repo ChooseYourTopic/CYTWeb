@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { cytapi, type AccessChange, type AdminUserFilters, type AdminUserRow } from "@/lib/api";
 import { oauthRefusal as refusal } from "@/lib/oauth";
+import { startViewAs } from "@/components/admin/ViewAsBanner";
 
 const LICENSES = [
   { value: "standard", label: "Standard user" },
@@ -95,6 +96,18 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
     }
     const reason = window.prompt(`Suspend ${name}? They are signed out everywhere and can't sign in. Why? (Only staff see this.)`);
     if (reason?.trim()) change(u, null, () => cytapi.admin.setSuspension(u.id, true, reason.trim()));
+  }
+
+  async function viewAs(u: AdminUserRow) {
+    const name = personLabel(u);
+    const reason = window.prompt(`View the app as ${name}? You can look for 30 minutes but not change anything. Why? (This is recorded.)`);
+    if (!reason?.trim()) return;
+    setError(null);
+    try {
+      await startViewAs(u.id, reason.trim());
+    } catch {
+      setError(`Couldn't view as ${name}. Please try again.`);
+    }
   }
 
   /** `question` null = already confirmed. */
@@ -246,6 +259,16 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
                     <td className={`${CELL} text-mut`}>{u.companies.toLocaleString()}</td>
                     <td className={`${CELL} text-dim`}>{u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}</td>
                     <td className={`${CELL} whitespace-nowrap text-right`}>
+                      {isAdmin && !self && !u.is_admin && !u.is_support && (
+                        <button
+                          type="button"
+                          aria-label={`View as ${name}`}
+                          className="mr-4 text-[12.5px] text-brand hover:underline"
+                          onClick={() => viewAs(u)}
+                        >
+                          View as
+                        </button>
+                      )}
                       {isAdmin && !self && (
                         <button
                           type="button"
