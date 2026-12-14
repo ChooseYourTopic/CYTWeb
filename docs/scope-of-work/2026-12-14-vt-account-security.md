@@ -21,7 +21,7 @@ Phase 2 of `2026-12-14-venuetool-user-management.md`.
 - `/2fa-release`: lost authenticator. Emailed link, then a support ticket.
 - Admin support queue: "Reset two-factor" on those tickets.
 - Settings: new recovery codes, sign out other devices, "After sign-in, open".
-- `/delete-account`: public page. **The owner must approve its wording** (30 days, what is kept).
+- `/delete-account`: public page. The owner approved its wording on 2026-12-14.
 - Fix: recovery codes (11 characters) did not fit the 9-character code box.
 
 ## Acceptance
