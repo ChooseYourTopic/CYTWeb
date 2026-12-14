@@ -34,7 +34,7 @@ Read from code; nothing was tested against the live VenueTool.
 | 2FA code at login | API yes, no screen; phone login skips it | Never asked | Phase 2, every door, with a screen |
 | New recovery codes | API only | No | Phase 2 |
 | Lost authenticator: request a release | Yes, approved by support | No | Phase 2 |
-| Delete account | Info page, done by email | No | Phase 2, same page |
+| Delete account | Info page, done by email | No | Page written, waiting for the owner to approve the wording |
 | Choose role / venue after login | Yes, remembers last and default | Role chooser, no default | Phase 2, remember a default |
 | Admin user list: search and filters | Yes, kept in the URL | List only | Phase 3 |
 | Assign / revoke roles with guards | Not above your own access, not yourself, not the last admin | Admin only, no guards | Phase 3 |
