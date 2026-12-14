@@ -1,5 +1,6 @@
 "use client";
 
+import { GuestGate } from "@/components/access/GuestGate";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -197,7 +198,7 @@ function TopicCard({
   );
 }
 
-export default function DashboardPage() {
+function DashboardPage() {
   const router = useRouter();
   const [me, setMe] = useState<MeProfile | null>(null);
   const [topics, setTopics] = useState<MyTopic[] | null>(null);
@@ -514,5 +515,14 @@ export default function DashboardPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+/** Licensing gate: guests see a lock prompt here instead of being sent to sign in. */
+export default function DashboardPageGated() {
+  return (
+    <GuestGate feature="dashboard">
+      <DashboardPage />
+    </GuestGate>
   );
 }

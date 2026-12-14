@@ -1,5 +1,6 @@
 "use client";
 
+import { GuestGate } from "@/components/access/GuestGate";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -25,7 +26,7 @@ function money(cents: number) {
   return "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
 }
 
-export default function PartnersPage() {
+function PartnersPage() {
   const router = useRouter();
   const [overview, setOverview] = useState<PartnersOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -223,5 +224,14 @@ export default function PartnersPage() {
         )}
       </section>
     </main>
+  );
+}
+
+/** Licensing gate: guests see a lock prompt here instead of being sent to sign in. */
+export default function PartnersPageGated() {
+  return (
+    <GuestGate feature="partners">
+      <PartnersPage />
+    </GuestGate>
   );
 }
