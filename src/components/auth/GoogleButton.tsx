@@ -13,15 +13,19 @@ export function GoogleButton({
   onCredential,
   text = "signin_with",
   divider = false,
+  whenOff = null,
 }: {
   onCredential: (idToken: string) => void;
   text?: "signin_with" | "signup_with" | "continue_with";
   divider?: boolean;
+  /** Shown instead of the button once we know Google sign-in is not available. */
+  whenOff?: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const callback = useRef(onCredential);
   callback.current = onCredential;
-  const [clientId, setClientId] = useState<string | null>(null);
+  // undefined = still asking CYTAPI; null = off or unavailable.
+  const [clientId, setClientId] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     let live = true;
@@ -29,10 +33,13 @@ export function GoogleButton({
       .oauthProviders()
       .then((d) => {
         const google = d.providers.find((p) => p.id === "google");
-        if (live && google) setClientId(google.client_id);
+        if (live) setClientId(google?.client_id ?? null);
       })
       // Phone and email still work, so a missing button must not block the page.
-      .catch((e) => console.warn("Google sign-in unavailable", e));
+      .catch((e) => {
+        console.warn("Google sign-in unavailable", e);
+        if (live) setClientId(null);
+      });
     return () => {
       live = false;
     };
@@ -71,7 +78,8 @@ export function GoogleButton({
     };
   }, [clientId, text]);
 
-  if (!clientId) return null;
+  if (clientId === undefined) return null;
+  if (clientId === null) return <>{whenOff}</>;
 
   return (
     <div className={divider ? "mt-6" : undefined}>

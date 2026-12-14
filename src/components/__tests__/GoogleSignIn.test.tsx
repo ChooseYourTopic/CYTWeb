@@ -115,6 +115,12 @@ describe("Settings → Google sign-in", () => {
     expect(await screen.findByText("Google unlinked.")).toBeInTheDocument();
   });
 
+  it("says so while Google is switched off", async () => {
+    api.auth.oauthProviders.mockResolvedValue({ providers: [] });
+    render(<GoogleLink me={me} />);
+    expect(await screen.findByText(/isn't available yet/)).toBeInTheDocument();
+  });
+
   it("keeps the link when it is the only way in", async () => {
     api.googleLink.unlink.mockRejectedValue(refusal(409, { error: "only_sign_in_method" }));
     render(<GoogleLink me={{ ...me, identities: [{ provider: "google", email: "pat@gmail.com" }] }} />);
