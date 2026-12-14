@@ -1116,6 +1116,8 @@ export type Collaborator = {
   name: string | null;
   email: string | null;
   modules: string[];
+  /** The role they hold; null = hand-picked tabs. */
+  role_id: number | null;
   active: boolean;
   revoked_at: string | null;
   granted_by: number | null;
@@ -1123,9 +1125,27 @@ export type Collaborator = {
   updated_at: string | null;
 };
 
+/** A named set of tabs on one topic. */
+export type TopicAccessRole = { id: number; name: string; modules: string[] };
+
+export type JoinRequest = { id: number; name: string | null; email: string | null; note: string | null; asked_at: string };
+
+/** Where the signed-in person stands on a topic they opened through its ask-to-join link. */
+export type JoinStanding = {
+  topic: string;
+  status: "none" | "pending" | "declined" | "member";
+  topic_id: number | null;
+};
+
+/** A grant names a role or lists tabs. */
+export type AccessGrant = { role_id: number } | { modules: string[] };
+
 export type CollaboratorsResponse = {
   modules_catalog: ModuleCatalogItem[];
   collaborators: Collaborator[];
+  roles: TopicAccessRole[];
+  join_code: string | null;
+  join_requests: JoinRequest[];
 };
 
 // Per-topic integration connection status — one connected provider. Secrets are
@@ -2575,25 +2595,43 @@ export const cytapi = {
 
   // Fine-grained per-module collaborator grants on a topic the licensee owns
   // (#5 C2). `list` returns the topic's collaborators + the module catalog; `grant`
-  // binds a CYT user (by email) with an initial module set; `setModules` replaces a
+  // binds a CYT user (by email) with an initial module set; `setAccess` replaces a
   // binding's grants (grant/revoke per-module); `revoke` fails a binding closed.
-  // `grant` + `setModules` are 2FA step-up gated server-side (run them through the
+  // `grant` + `setAccess` are 2FA step-up gated server-side (run them through the
   // step-up guard). Owner-scoped: a topic you don't own 404s.
   collaborators: {
     list: (topicId: number | string) =>
       client.get<CollaboratorsResponse>(`/me/topics/${topicId}/collaborators`),
-    grant: (topicId: number | string, payload: { email: string; modules: string[] }) =>
+    grant: (topicId: number | string, payload: { email: string } & AccessGrant) =>
       client.post<{ collaborator: Collaborator }>(
         `/me/topics/${topicId}/collaborators`,
         payload,
       ),
-    setModules: (topicId: number | string, id: number, modules: string[]) =>
-      client.put<{ collaborator: Collaborator }>(
-        `/me/topics/${topicId}/collaborators/${id}`,
-        { modules },
-      ),
+    setAccess: (topicId: number | string, id: number, access: AccessGrant) =>
+      client.put<{ collaborator: Collaborator }>(`/me/topics/${topicId}/collaborators/${id}`, access),
     revoke: (topicId: number | string, id: number) =>
       client.del<{ revoked: boolean }>(`/me/topics/${topicId}/collaborators/${id}`),
+  },
+
+  // Named roles on a topic, its ask-to-join link, and answering requests. Editing a role and
+  // approving are two-factor gated (run them through the step-up guard).
+  topicAccess: {
+    createRole: (topicId: number, body: { name: string; modules: string[] }) =>
+      client.post<{ role: TopicAccessRole }>(`/me/topics/${topicId}/roles`, body),
+    updateRole: (topicId: number, roleId: number, body: { name: string; modules: string[] }) =>
+      client.put<{ role: TopicAccessRole }>(`/me/topics/${topicId}/roles/${roleId}`, body),
+    deleteRole: (topicId: number, roleId: number) => client.del<{ ok: boolean }>(`/me/topics/${topicId}/roles/${roleId}`),
+    renewLink: (topicId: number) => client.post<{ join_code: string }>(`/me/topics/${topicId}/join-link`),
+    dropLink: (topicId: number) => client.del<{ join_code: null }>(`/me/topics/${topicId}/join-link`),
+    approve: (topicId: number, requestId: number, access: AccessGrant) =>
+      client.post<{ ok: boolean }>(`/me/topics/${topicId}/join-requests/${requestId}/approve`, access),
+    decline: (topicId: number, requestId: number) =>
+      client.post<{ ok: boolean }>(`/me/topics/${topicId}/join-requests/${requestId}/decline`),
+  },
+  // The person asking, through a topic's link.
+  join: {
+    show: (code: string) => client.get<JoinStanding>(`/me/join/${encodeURIComponent(code)}`),
+    ask: (code: string, note: string) => client.post<JoinStanding>(`/me/join/${encodeURIComponent(code)}`, { note }),
   },
 
   // Bring-your-own AI credential — connect an API key or an OAuth account so the

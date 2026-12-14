@@ -1771,8 +1771,10 @@ function CollaboratorsCard() {
     (async () => {
       try {
         const res = await cytapi.myTopics();
-        setTopics(res.topics);
-        setTopicId((cur) => cur ?? res.topics[0]?.id ?? null);
+        // Topics shared with me belong to someone else; only my own can be managed here.
+        const owned = res.topics.filter((t) => !t.shared);
+        setTopics(owned);
+        setTopicId((cur) => cur ?? owned[0]?.id ?? null);
       } catch {
         setTopics([]);
         setLoadErr("Couldn't load your topics.");
@@ -1785,8 +1787,8 @@ function CollaboratorsCard() {
   return (
     <Card
       icon={Users}
-      title="Collaborators — per-module access"
-      desc="Give another ChooseYourTopic user access to specific modules of a topic you own. You're the licensee; a collaborator only ever sees the modules you grant, on this topic alone. Adding or changing grants requires your two-factor code."
+      title="Collaborators"
+      desc="Let other people open parts of a topic you own. Give them a role or pick the tabs yourself. Adding people or changing access needs your two-factor code."
     >
       {noTopics ? (
         <p className="rounded-xl border border-line bg-panel2 px-3 py-3 text-[13px] text-mut">
