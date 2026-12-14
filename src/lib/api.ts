@@ -1717,6 +1717,8 @@ export type CommunityPlan = {
   staff_roles: boolean;
   analytics: boolean;
   link_topic: boolean;
+  /** Owner can set a member join price (For Business). */
+  paid_joins?: boolean;
 };
 
 export type CommunityCard = {
@@ -1729,6 +1731,8 @@ export type CommunityCard = {
   visibility: "public" | "private";
   plan: CommunityPlanId;
   plan_name: string;
+  /** What a member pays to join, set by the owner. 0 = free. Billed monthly. */
+  join_price_cents: number;
   is_sample: boolean;
   members_count: number;
   status?: string;
@@ -1746,7 +1750,7 @@ export type CommunityDetail = {
     linked_topic: { id: number; name: string } | null;
     owner: CommunityPerson;
     created_at: string | null;
-    features: { max_courses: number | null; staff_roles: boolean; analytics: boolean; link_topic: boolean };
+    features: { max_courses: number | null; staff_roles: boolean; analytics: boolean; link_topic: boolean; paid_joins?: boolean };
   };
   viewer: {
     signed_in: boolean;
@@ -1831,6 +1835,15 @@ export type CreateCommunityInput = {
   topic?: string;
   cover_url?: string;
   visibility: "public" | "private";
+  /** Member join price in cents, 0 = free ($1 to $999). */
+  join_price_cents?: number;
+};
+
+/** Joining a paid community opens checkout; a free one joins at once. */
+export type CommunityJoinResult = {
+  role: CommunityRole | null;
+  status: "active" | "pending_payment";
+  checkout: CommunityCheckout | null;
 };
 
 /** Which homepage control a community-waitlist sign-up came from. */
@@ -1846,6 +1859,22 @@ export type CommunityWaitlistSignup = {
 
 export type CommunityWaitlistResponse = { status: "ok"; already: boolean };
 
+export type FastTrackCodeResponse = { code: string; issued_at: string | null };
+
+/** One account offered by the SMS sign-in picker (email arrives masked). */
+export type SmsAccountChoice = {
+  id: number;
+  display_name: string | null;
+  email: string | null;
+  account_number: string | null;
+};
+
+export type SmsVerifyResult = {
+  authenticated: boolean;
+  choose_account?: boolean;
+  accounts?: SmsAccountChoice[];
+};
+
 export const cytapi = {
   // Landing → seed the company from one line.
   createTopic: (topic: string) =>
@@ -1855,6 +1884,11 @@ export const cytapi = {
   // A repeat sign-up for the same email is a success ({ already: true }), not an error.
   joinCommunityWaitlist: (body: CommunityWaitlistSignup) =>
     client.post<CommunityWaitlistResponse>("/community-waitlist", body),
+
+  // Homepage "+" badge → "Yes". One code per signed-in user; `held` is the code this
+  // browser already has, so signing in later attaches it to the account.
+  fastTrackCode: (held?: string) =>
+    client.post<FastTrackCodeResponse>("/fast-track-codes", held ? { code: held } : {}),
 
   // ---- Communities (Skool-style). Reads work signed out for public communities.
   communityPlans: () => client.get<{ plans: CommunityPlan[]; billing_live?: boolean }>("/communities/plans"),
@@ -1872,7 +1906,7 @@ export const cytapi = {
   community: (slug: string) => client.get<CommunityDetail>(`/communities/${encodeURIComponent(slug)}`),
   updateCommunity: (slug: string, body: Partial<CreateCommunityInput> & { categories?: string[]; linked_company_id?: number | null }) =>
     client.patch<CommunityDetail>(`/communities/${encodeURIComponent(slug)}`, body),
-  joinCommunity: (slug: string) => client.post<{ role: CommunityRole }>(`/communities/${encodeURIComponent(slug)}/join`),
+  joinCommunity: (slug: string) => client.post<CommunityJoinResult>(`/communities/${encodeURIComponent(slug)}/join`),
   leaveCommunity: (slug: string) => client.del<{ left: boolean }>(`/communities/${encodeURIComponent(slug)}/membership`),
   communityPosts: (slug: string, category?: string, page = 1) =>
     client.get<{ posts: CommunityPostItem[]; categories: string[]; page: number; has_more: boolean }>(
@@ -2131,12 +2165,17 @@ export const cytapi = {
   auth: {
     requestSmsCode: (phone: string) =>
       client.post<{ sent: boolean }>("/auth/sms/request", { phone }),
+    // When the number is on several accounts the code still checks out, but the
+    // API answers choose_account + the accounts instead of signing in; finish with
+    // chooseSmsAccount(id).
     verifySmsCode: (phone: string, code: string) =>
-      client.post<{ authenticated: boolean }>("/auth/sms/verify", {
+      client.post<SmsVerifyResult>("/auth/sms/verify", {
         phone,
         code,
         ref: getRef(),
       }),
+    chooseSmsAccount: (userId: number) =>
+      client.post<{ authenticated: boolean }>("/auth/sms/choose", { user_id: userId }),
     session: () =>
       client.get<{
         authenticated: boolean;
@@ -2150,6 +2189,17 @@ export const cytapi = {
       client.post<{ authenticated: boolean }>("/auth/password/login", {
         identifier,
         password,
+      }),
+    // Forgot password: always answers the same generic message (no enumeration).
+    forgotPassword: (email: string) =>
+      client.post<{ sent: boolean; message: string }>("/auth/password/forgot", {
+        email,
+      }),
+    resetPassword: (token: string, password: string, passwordConfirmation: string) =>
+      client.post<{ reset: boolean }>("/auth/password/reset", {
+        token,
+        password,
+        password_confirmation: passwordConfirmation,
       }),
     register: (payload: {
       email: string;
@@ -2428,6 +2478,14 @@ export const cytapi = {
     show_nickname?: boolean;
     email?: string | null;
   }) => client.put<MeProfile>("/me", patch),
+  // Add a phone number to an account that has none: text a code, then save the
+  // number once the code checks out (it becomes an SMS sign-in identity).
+  phone: {
+    request: (phone: string) =>
+      client.post<{ sent: boolean }>("/me/phone/request", { phone }),
+    verify: (phone: string, code: string) =>
+      client.post<{ phone: string }>("/me/phone/verify", { phone, code }),
+  },
   updatePassword: (patch: {
     current_password?: string;
     password: string;

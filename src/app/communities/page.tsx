@@ -6,6 +6,7 @@ import { ArrowRight, Lock, Search, Users } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { CommunityCover } from "@/components/community/CommunityCover";
 import { cytapi, type CommunityCard } from "@/lib/api";
+import { formatJoinPrice } from "@/lib/communityPrice";
 
 function CommunityTile({ c }: { c: CommunityCard }) {
   const pending = c.status && c.status !== "active";
@@ -25,7 +26,7 @@ function CommunityTile({ c }: { c: CommunityCard }) {
           <span className="inline-flex items-center gap-1">
             <Users aria-hidden size={13} /> {c.members_count} {c.members_count === 1 ? "member" : "members"}
           </span>
-          <span>· {c.plan_name}</span>
+          <span>· {formatJoinPrice(c.join_price_cents)} to join</span>
           {c.is_sample && <span className="rounded-full border border-line px-2 py-0.5">Sample</span>}
           {c.role && <span className="rounded-full border border-line px-2 py-0.5 capitalize">{c.role}</span>}
           {pending && <span className="rounded-full border border-warn px-2 py-0.5 text-warn">{c.status === "pending_payment" ? "Awaiting payment" : c.status}</span>}

@@ -21,6 +21,30 @@
   --warn: #f6c453;
   --bad: #f4708a;
   --r: 14px;
+  --page-glow: #182036;
+  color-scheme: dark;
+}
+
+/*
+  Light mode (Dec 9 2026, LeadInterlink-style toggle in the site header). The
+  same tokens, lighter values. Chosen per browser (localStorage "cyt_theme",
+  set before paint by the script in app/layout.tsx); dark stays the default.
+*/
+html[data-theme="light"] {
+  --bg: #f5f7fb;
+  --panel: #ffffff;
+  --panel2: #eef1f7;
+  --line: #dde2ec;
+  --ink: #0f172a;
+  --mut: #475569;
+  --dim: #64748b;
+  --brand: #2563eb;
+  --brand2: #6d5df0;
+  --good: #15803d;
+  --warn: #b45309;
+  --bad: #dc2626;
+  --page-glow: #dfe8fb;
+  color-scheme: light;
 }
 
 html,
@@ -31,7 +55,7 @@ body {
 
 body {
   background:
-    radial-gradient(1200px 700px at 70% -10%, #182036 0, transparent 60%),
+    radial-gradient(1200px 700px at 70% -10%, var(--page-glow) 0, transparent 60%),
     var(--bg);
   color: var(--ink);
   font-family:
@@ -72,3 +96,142 @@ body {
   background: var(--line);
   border-radius: 8px;
 }
+
+/*
+  Site header (Dec 9 2026), two tiers like LeadInterlink's: a thin darker strip
+  over the main bar. Pages render <SiteHeader /> inside their centered <main>,
+  so .cyt-site-header breaks out to the full window width. body clips the
+  sideways overflow that 100vw causes next to a scrollbar.
+*/
+body {
+  overflow-x: clip;
+}
+.cyt-site-header {
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+}
+.cyt-header-top {
+  background: #07080c;
+  border-bottom: 1px solid var(--line);
+}
+.cyt-header-main {
+  background: rgba(18, 21, 29, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.cyt-strip-link {
+  color: var(--mut);
+  transition: color 0.15s;
+}
+.cyt-strip-link:hover,
+.cyt-strip-link[aria-current="page"] {
+  color: var(--ink);
+}
+.cyt-nav-link {
+  align-items: center;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mut);
+  transition: color 0.15s, background-color 0.15s;
+}
+.cyt-nav-link:hover {
+  color: var(--ink);
+  background: var(--panel2);
+}
+.cyt-nav-link.is-active {
+  color: var(--brand);
+}
+.cyt-theme-switch {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  width: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #e8ecf5;
+  transition: background-color 0.15s;
+}
+.cyt-theme-switch:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+/* Light mode: the strip stays dark (like LeadInterlink's navy strip), the main bar goes white. */
+html[data-theme="light"] .cyt-header-top {
+  background: #1e1b4b;
+  border-bottom-color: #1e1b4b;
+}
+html[data-theme="light"] .cyt-strip-link {
+  color: rgba(255, 255, 255, 0.82);
+}
+html[data-theme="light"] .cyt-strip-link:hover,
+html[data-theme="light"] .cyt-strip-link[aria-current="page"] {
+  color: #fff;
+}
+html[data-theme="light"] .cyt-header-main {
+  background: rgba(255, 255, 255, 0.92);
+}
+html[data-theme="light"] .cyt-input:focus {
+  border-color: #94a3b8;
+}
+
+/*
+  Light mode for the hard-coded dark tints used across pages (status cards,
+  notices, gradients). Generated from the class list in src/ on Dec 9 2026:
+  each dark tint maps to a light tint of the same hue. A new dark arbitrary
+  colour needs a line here to look right in light mode.
+*/
+html[data-theme="light"] .bg-\[\#0d1725\] { background-color: #ecf1f8; }
+html[data-theme="light"] .bg-\[\#0e1c16\] { background-color: #eef6f3; }
+html[data-theme="light"] .bg-\[\#0f1626\] { background-color: #edf0f8; }
+html[data-theme="light"] .bg-\[\#141a2b\] { background-color: #eef0f7; }
+html[data-theme="light"] .bg-\[\#141a2e\] { background-color: #edf0f7; }
+html[data-theme="light"] .bg-\[\#15140a\] { background-color: #f7f6ee; }
+html[data-theme="light"] .bg-\[\#160f27\] { background-color: #f0edf8; }
+html[data-theme="light"] .bg-\[\#161331\] { background-color: #eeedf8; }
+html[data-theme="light"] .bg-\[\#16203a\] { background-color: #edf0f8; }
+html[data-theme="light"] .bg-\[\#1a1408\] { background-color: #f9f4eb; }
+html[data-theme="light"] .bg-\[\#1a1608\] { background-color: #f9f6eb; }
+html[data-theme="light"] .bg-\[\#1c0e0e\] { background-color: #f6eeee; }
+html[data-theme="light"] .bg-\[\#1c0e10\] { background-color: #f6eeef; }
+html[data-theme="light"] .bg-\[\#1c1408\] { background-color: #f9f4eb; }
+html[data-theme="light"] .bg-\[\#1c160a\] { background-color: #f8f4ec; }
+html[data-theme="light"] .bg-\[\#1c1708\] { background-color: #f9f6eb; }
+html[data-theme="light"] .bg-\[\#221a06\] { background-color: #fbf6e9; }
+html[data-theme="light"] .border-\[\#1b2030\] { border-color: #c1c6d7; }
+html[data-theme="light"] .border-\[\#1e2f45\] { border-color: #bccadc; }
+html[data-theme="light"] .border-\[\#1f3a2a\] { border-color: #c0d8ca; }
+html[data-theme="light"] .border-\[\#1f3d2e\] { border-color: #bfd9cc; }
+html[data-theme="light"] .border-\[\#1f5e42\] { border-color: #b7e1ce; }
+html[data-theme="light"] .border-\[\#223257\] { border-color: #bac5de; }
+html[data-theme="light"] .border-\[\#241d0e\] { border-color: #ded3ba; }
+html[data-theme="light"] .border-\[\#2a2547\] { border-color: #c3bfd9; }
+html[data-theme="light"] .border-\[\#2a2a12\] { border-color: #dcdcbc; }
+html[data-theme="light"] .border-\[\#2a3350\] { border-color: #bfc5d9; }
+html[data-theme="light"] .border-\[\#2a3550\] { border-color: #bfc7d9; }
+html[data-theme="light"] .border-\[\#31384c\] { border-color: #c3c8d5; }
+html[data-theme="light"] .border-\[\#3a1a1a\] { border-color: #dcbcbc; }
+html[data-theme="light"] .border-\[\#3a2c14\] { border-color: #e0d1b8; }
+html[data-theme="light"] .border-\[\#3a2c5a\] { border-color: #c7beda; }
+html[data-theme="light"] .border-\[\#3a2f12\] { border-color: #e1d6b7; }
+html[data-theme="light"] .border-\[\#3a3016\] { border-color: #ded4ba; }
+html[data-theme="light"] .border-\[\#3a3320\] { border-color: #d8d1c0; }
+html[data-theme="light"] .border-\[\#3d1f1f\] { border-color: #d9bfbf; }
+html[data-theme="light"] .border-\[\#43201f\] { border-color: #dbbebd; }
+html[data-theme="light"] .border-\[\#4a1f1f\] { border-color: #ddbbbb; }
+html[data-theme="light"] .border-\[\#4a1f24\] { border-color: #ddbbbf; }
+html[data-theme="light"] .border-\[\#4a2020\] { border-color: #dcbcbc; }
+html[data-theme="light"] .border-\[\#4a3b1a\] { border-color: #e0d3b8; }
+html[data-theme="light"] .border-\[\#5a2d2d\] { border-color: #dabebe; }
+html[data-theme="light"] .border-\[\#7a5c14\] { border-color: #e9d8af; }
+html[data-theme="light"] .from-\[\#12100a\] { --tw-gradient-from: #f4f2eb var(--tw-gradient-from-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+html[data-theme="light"] .from-\[\#141827\] { --tw-gradient-from: #ebedf5 var(--tw-gradient-from-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+html[data-theme="light"] .from-\[\#7a5c14\] { --tw-gradient-from: #faf4e5 var(--tw-gradient-from-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+html[data-theme="light"] .text-\[\#888\] { color: #475569; }
+html[data-theme="light"] .text-\[\#8ab4ff\] { color: #0c3e97; }
+html[data-theme="light"] .text-\[\#e6c25a\] { color: #8e6f15; }
+html[data-theme="light"] .text-\[\#f0c245\] { color: #97720c; }
+html[data-theme="light"] .to-\[\#0c0a06\] { --tw-gradient-to: #f5f1eb var(--tw-gradient-to-position); }
+html[data-theme="light"] .to-\[\#0e1018\] { --tw-gradient-to: #ecedf4 var(--tw-gradient-to-position); }
+

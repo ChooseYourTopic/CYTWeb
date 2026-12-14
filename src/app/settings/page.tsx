@@ -36,6 +36,7 @@ import {
 } from "@/components/security/TwoFactor";
 import { ModelsPanel } from "@/components/research/ModelsPanel";
 import { CollaboratorManager } from "@/components/collaborators/CollaboratorManager";
+import { AddPhoneModal } from "@/components/settings/AddPhoneModal";
 import {
   EMPIRE_PLATFORMS,
   EXTERNAL_PLATFORMS,
@@ -205,6 +206,8 @@ function ProfileCard({ me }: { me: MeProfile }) {
   const [nickname, setNickname] = useState(me.nickname ?? "");
   const [showNickname, setShowNickname] = useState(me.show_nickname);
   const [email, setEmail] = useState(me.email ?? "");
+  const [phone, setPhone] = useState(me.phone);
+  const [addingPhone, setAddingPhone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -283,12 +286,27 @@ function ProfileCard({ me }: { me: MeProfile }) {
           />
         </Field>
         <Field label="Phone">
-          <input
-            className="cyt-input opacity-60"
-            value={me.phone ?? "—"}
-            readOnly
-          />
+          {phone ? (
+            <input className="cyt-input opacity-60" value={phone} readOnly />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAddingPhone(true)}
+              className="cyt-gradient-bg rounded-xl px-4 py-2 text-[14px] font-bold text-bg"
+            >
+              Add phone number
+            </button>
+          )}
         </Field>
+        {addingPhone && (
+          <AddPhoneModal
+            onClose={() => setAddingPhone(false)}
+            onSaved={(saved) => {
+              setPhone(saved);
+              setAddingPhone(false);
+            }}
+          />
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Account number">
             <input

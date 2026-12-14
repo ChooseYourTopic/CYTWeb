@@ -11,9 +11,10 @@ import {
   EyeOff,
   LayoutDashboard,
   LifeBuoy,
+  Users,
 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
-import { cytapi } from "@/lib/api";
+import { cytapi, type SmsAccountChoice } from "@/lib/api";
 import { oauthErrorMessage } from "@/lib/oauth";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
 
@@ -72,9 +73,9 @@ function rolesFor(me: { is_admin?: boolean; is_support?: boolean }): RoleOption[
   const opts: RoleOption[] = [
     {
       key: "user",
-      label: "My topics",
-      desc: "Your dashboard — run your own AI companies.",
-      href: "/dashboard",
+      label: "Home",
+      desc: "Start on the home page. Your dashboard is one click away.",
+      href: "/",
       Icon: LayoutDashboard,
     },
   ];
@@ -114,6 +115,7 @@ function safeNext(): string | null {
  * Phone-first, SMS-code sign-in. Two steps:
  *   1) enter mobile number → POST /auth/sms/request → code texted
  *   2) enter the 6-digit code → POST /auth/sms/verify → session
+ *   3) only if the number is on several accounts: pick one → POST /auth/sms/choose
  * Fail-soft: if the backend auth isn't live yet, the flow still advances so it
  * can be reviewed end-to-end against the live UI.
  */
@@ -135,9 +137,20 @@ export default function SignInPage() {
   // Multi-role chooser: after login we read the account's roles and, when it holds
   // more than one, prompt which view to enter. A single-role account routes straight.
   const [roleOptions, setRoleOptions] = useState<RoleOption[] | null>(null);
+  // A number can be on several accounts: after the code checks out, pick one.
+  const [accountChoices, setAccountChoices] = useState<SmsAccountChoice[] | null>(null);
+
+  // "Start free" in the site header links here with ?mode=register: open the
+  // email form straight on account creation.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mode") === "register") {
+      setEmailMode(true);
+      setRegistering(true);
+    }
+  }, []);
 
   // After any successful sign-in, read the account's roles. More than one door →
-  // show the chooser; exactly one → go straight there. Fail-soft to the dashboard.
+  // show the chooser; exactly one → go straight there. Signed-in users land on the home page.
   async function afterAuth() {
     // Came from a flow that needs sign-in (e.g. /communities/start)? Go back there.
     const next = safeNext();
@@ -155,7 +168,7 @@ export default function SignInPage() {
       }
       enterRole(options[0]);
     } catch {
-      window.location.href = "/dashboard";
+      window.location.href = "/";
     }
   }
 
@@ -259,12 +272,33 @@ export default function SignInPage() {
     setBusy(true);
     setError(null);
     try {
-      await cytapi.auth.verifySmsCode(toE164(dialCode, phone), code);
+      const res = await cytapi.auth.verifySmsCode(toE164(dialCode, phone), code);
+      if (res?.choose_account && res.accounts?.length) {
+        setAccountChoices(res.accounts);
+        return;
+      }
       setNote("Verified. Signing you in…");
       await afterAuth();
     } catch {
       setError("Couldn't verify — the auth backend isn't live yet.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function chooseAccount(id: number) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await cytapi.auth.chooseSmsAccount(id);
+      await afterAuth();
+    } catch {
+      // The verified code expired (10 minutes) or the list changed: start over.
+      setAccountChoices(null);
+      setStep("code");
+      setCode("");
+      setError("That sign-in timed out. Send a new code and try again.");
       setBusy(false);
     }
   }
@@ -320,6 +354,42 @@ export default function SignInPage() {
                 ))}
               </div>
             </>
+          ) : accountChoices ? (
+            <>
+              <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-line bg-panel2">
+                <Users size={20} className="text-brand" />
+              </div>
+              <h1 className="text-[26px] font-bold tracking-[-0.5px]">
+                Choose an account
+              </h1>
+              <p className="mt-2 text-[14px] text-mut">
+                <span className="text-ink">{toE164(dialCode, phone)}</span> is on more
+                than one account. Which one do you want to open?
+              </p>
+              <div className="mt-6 space-y-3">
+                {accountChoices.map((acct) => (
+                  <button
+                    key={acct.id}
+                    onClick={() => chooseAccount(acct.id)}
+                    disabled={busy}
+                    className="flex w-full items-center justify-between rounded-xl border border-line bg-panel2 px-5 py-4 text-left transition-colors hover:border-[#31384c] disabled:opacity-60"
+                  >
+                    <span>
+                      <span className="block text-[15px] font-bold text-ink">
+                        {acct.display_name || "Unnamed account"}
+                      </span>
+                      <span className="block text-[12.5px] text-mut">
+                        {[acct.email, acct.account_number && `Account ${acct.account_number}`]
+                          .filter(Boolean)
+                          .join(" · ") || "No email on file"}
+                      </span>
+                    </span>
+                    <ArrowRight size={18} className="text-mut" />
+                  </button>
+                ))}
+              </div>
+              {error && <p className="mt-2 text-[13px] text-bad">{error}</p>}
+            </>
           ) : emailMode ? (
             <>
               <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-line bg-panel2">
@@ -366,9 +436,23 @@ export default function SignInPage() {
                 </>
               )}
 
-              <label className="mt-4 block text-[12px] uppercase tracking-wider text-dim">
-                Password
-              </label>
+              <div className="mt-4 flex items-baseline justify-between">
+                <label className="block text-[12px] uppercase tracking-wider text-dim">
+                  Password
+                </label>
+                {!registering && (
+                  <Link
+                    href={
+                      identifier.includes("@")
+                        ? `/forgot-password?email=${encodeURIComponent(identifier.trim())}`
+                        : "/forgot-password"
+                    }
+                    className="text-[12.5px] text-brand hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                )}
+              </div>
               <div className="relative mt-2">
                 <input
                   type={showPassword ? "text" : "password"}
