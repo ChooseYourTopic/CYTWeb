@@ -190,7 +190,7 @@ export default function SettingsPage() {
             <Card
               icon={Smartphone}
               title="Signed-in devices"
-              desc="Signs you out everywhere except here. API keys and connected AI apps keep working."
+              desc="Where you are signed in. Signing a device out doesn't affect API keys or connected AI apps."
             >
               <SignedInDevices />
             </Card>
