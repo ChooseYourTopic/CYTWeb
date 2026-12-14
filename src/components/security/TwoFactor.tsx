@@ -60,7 +60,7 @@ function CodeInput({
       autoComplete="one-time-code"
       className="cyt-input text-center font-mono text-[18px] tracking-[0.4em]"
       placeholder="000000"
-      maxLength={9}
+      maxLength={11}
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value.replace(/[^0-9A-Za-z-]/g, ""))}
@@ -68,6 +68,28 @@ function CodeInput({
         if (e.key === "Enter") onSubmit();
       }}
     />
+  );
+}
+
+/** Recovery codes, shown once. */
+function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  return (
+    <>
+      <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-line bg-panel2 p-3 font-mono text-[13px] text-ink">
+        {codes.map((c) => (
+          <span key={c}>{c}</span>
+        ))}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <CopyButton value={codes.join("\n")} label="Copy codes" />
+        <button
+          onClick={onDone}
+          className="cyt-gradient-bg flex items-center gap-2 rounded-xl px-4 py-2 text-[14px] font-bold text-bg"
+        >
+          I&apos;ve saved them
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -133,20 +155,7 @@ export function EnrollFlow({ onDone }: { onDone: () => void }) {
           Save these recovery codes somewhere safe. Each works once if you lose
           your authenticator — this is the only time they&apos;re shown.
         </p>
-        <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-line bg-panel2 p-3 font-mono text-[13px] text-ink">
-          {recovery.map((c) => (
-            <span key={c}>{c}</span>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <CopyButton value={recovery.join("\n")} label="Copy codes" />
-          <button
-            onClick={onDone}
-            className="cyt-gradient-bg flex items-center gap-2 rounded-xl px-4 py-2 text-[14px] font-bold text-bg"
-          >
-            I&apos;ve saved them
-          </button>
-        </div>
+        <RecoveryCodes codes={recovery} onDone={onDone} />
       </div>
     );
   }
@@ -273,7 +282,9 @@ export function TwoFactorCard() {
   const [status, setStatus] = useState<TwoFactorStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
-  const [disarm, setDisarm] = useState(false);
+  // Both need a code first: turning two-factor off, or replacing the recovery codes.
+  const [asking, setAsking] = useState<"off" | "codes" | null>(null);
+  const [newCodes, setNewCodes] = useState<string[] | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -292,15 +303,19 @@ export function TwoFactorCard() {
     load();
   }, [load]);
 
-  async function disable() {
+  async function confirmWithCode() {
     if (busy || code.trim().length < 6) return;
     setBusy(true);
     setMsg(null);
     try {
-      await cytapi.twoFactor.disable(code.trim());
-      setDisarm(false);
+      if (asking === "codes") {
+        setNewCodes((await cytapi.twoFactor.newRecoveryCodes(code.trim())).recovery_codes);
+      } else {
+        await cytapi.twoFactor.disable(code.trim());
+        setMsg({ ok: true, text: "Two-factor turned off." });
+      }
+      setAsking(null);
       setCode("");
-      setMsg({ ok: true, text: "Two-factor turned off." });
       await load();
     } catch (e) {
       setMsg({
@@ -308,7 +323,7 @@ export function TwoFactorCard() {
         text:
           e instanceof ApiError && e.status === 422
             ? "That code didn't match — enter a current or recovery code."
-            : "Couldn't turn it off. Please try again.",
+            : "That didn't work. Please try again.",
       });
     } finally {
       setBusy(false);
@@ -323,8 +338,8 @@ export function TwoFactorCard() {
         <ShieldCheck size={16} className="text-brand" /> Two-factor authentication
       </div>
       <p className="mt-1 text-[13px] text-mut">
-        An authenticator-app code on top of your login. Required for the admin
-        portal — set it up here before it&apos;s enforced.
+        An authenticator-app code on top of your login. Once it&apos;s on, we ask for a
+        code every time you sign in.
       </p>
 
       <div className="mt-4">
@@ -338,30 +353,39 @@ export function TwoFactorCard() {
               <ShieldCheck size={14} /> On ·{" "}
               {status?.recovery_codes_remaining ?? 0} recovery codes left
             </div>
-            {disarm ? (
+            {newCodes ? (
+              <div className="mt-3">
+                <p className="text-[13px] text-mut">
+                  Save these now; they won&apos;t be shown again. Your old codes no longer work.
+                </p>
+                <RecoveryCodes codes={newCodes} onDone={() => setNewCodes(null)} />
+              </div>
+            ) : asking ? (
               <div className="mt-3">
                 <span className="mb-1 block text-[12px] uppercase tracking-wider text-dim">
-                  Enter a code to turn it off
+                  {asking === "off" ? "Enter a code to turn it off" : "Enter a code to get new recovery codes"}
                 </span>
                 <div className="flex gap-2">
                   <CodeInput
                     value={code}
                     onChange={setCode}
-                    onSubmit={disable}
+                    onSubmit={confirmWithCode}
                     disabled={busy}
                   />
                   <button
-                    onClick={disable}
+                    onClick={confirmWithCode}
                     disabled={busy || code.trim().length < 6}
-                    className="flex shrink-0 items-center gap-2 rounded-xl border border-[#3d1f1f] bg-[#1c0e0e] px-4 py-2 text-[14px] font-bold text-bad disabled:opacity-60"
+                    className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-[14px] font-bold disabled:opacity-60 ${
+                      asking === "off" ? "border border-[#3d1f1f] bg-[#1c0e0e] text-bad" : "cyt-gradient-bg text-bg"
+                    }`}
                   >
                     {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-                    Turn off
+                    {asking === "off" ? "Turn off" : "Get new codes"}
                   </button>
                 </div>
                 <button
                   onClick={() => {
-                    setDisarm(false);
+                    setAsking(null);
                     setCode("");
                   }}
                   className="mt-2 text-[12px] text-dim hover:text-ink"
@@ -370,12 +394,20 @@ export function TwoFactorCard() {
                 </button>
               </div>
             ) : (
-              <button
-                onClick={() => setDisarm(true)}
-                className="mt-3 flex items-center gap-1.5 rounded-xl border border-line bg-panel2 px-3 py-1.5 text-[13px] font-semibold text-mut transition-colors hover:text-bad"
-              >
-                <ShieldAlert size={14} /> Turn off two-factor
-              </button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  onClick={() => setAsking("codes")}
+                  className="flex items-center gap-1.5 rounded-xl border border-line bg-panel2 px-3 py-1.5 text-[13px] font-semibold text-mut transition-colors hover:text-ink"
+                >
+                  <KeyRound size={14} /> New recovery codes
+                </button>
+                <button
+                  onClick={() => setAsking("off")}
+                  className="flex items-center gap-1.5 rounded-xl border border-line bg-panel2 px-3 py-1.5 text-[13px] font-semibold text-mut transition-colors hover:text-bad"
+                >
+                  <ShieldAlert size={14} /> Turn off two-factor
+                </button>
+              </div>
             )}
           </div>
         ) : enrolling ? (

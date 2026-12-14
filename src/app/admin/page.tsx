@@ -515,9 +515,10 @@ function TicketThreadPane({
 }) {
   const { ticket, messages } = thread;
   const [reply, setReply] = useState("");
-  const [busy, setBusy] = useState<null | "reply" | "assign" | "status" | "priority">(
+  const [busy, setBusy] = useState<null | "reply" | "assign" | "status" | "priority" | "release">(
     null,
   );
+  const [releaseError, setReleaseError] = useState<string | null>(null);
 
   const isMine = ticket.assignee?.id === currentUserId;
 
@@ -567,6 +568,26 @@ function TicketThreadPane({
     }
   }
 
+  // Lost authenticator: the last step, and the only one that turns two-factor off.
+  async function releaseTwoFactor() {
+    if (busy) return;
+    if (!window.confirm("Reset this person's two-factor and sign them out everywhere? Check it's really them first.")) return;
+    setBusy("release");
+    setReleaseError(null);
+    try {
+      await cytapi.admin.releaseTwoFactor(ticket.id);
+      await onMutated();
+    } catch (e) {
+      setReleaseError(
+        e instanceof ApiError && e.message.includes("another_admin_required")
+          ? "This is a staff account. A different admin has to reset it."
+          : "Couldn't reset two-factor. Please try again.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function changePriority(priority: TicketPriority) {
     if (busy) return;
     setBusy("priority");
@@ -600,6 +621,20 @@ function TicketThreadPane({
             <StatusChip s={ticket.status} />
           </div>
         </div>
+
+        {ticket.two_factor_release === "waiting" && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel2 px-3 py-2 text-[13px] text-mut">
+            <span className="flex-1">This person confirmed by email that they lost their authenticator.</span>
+            <button
+              onClick={releaseTwoFactor}
+              disabled={busy != null}
+              className="rounded-xl border border-line px-3 py-1.5 font-semibold text-ink disabled:opacity-60"
+            >
+              {busy === "release" ? "Resetting…" : "Reset two-factor"}
+            </button>
+            {releaseError && <p className="w-full text-bad">{releaseError}</p>}
+          </div>
+        )}
 
         {/* Controls */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
