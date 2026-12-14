@@ -24,54 +24,9 @@ import {
   cytapi,
   ApiError,
   type Collaborator,
-  type ModuleCatalogItem,
+  type CollaboratorsResponse,
 } from "@/lib/api";
-
-// A checkbox grid for picking which of a topic's modules to grant. Presentational —
-// the parent owns the selected-slug set.
-export function ModuleChecklist({
-  catalog,
-  selected,
-  onToggle,
-  disabled,
-}: {
-  catalog: ModuleCatalogItem[];
-  selected: string[];
-  onToggle: (slug: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-      {catalog.map((m) => {
-        const on = selected.includes(m.slug);
-        return (
-          <button
-            key={m.slug}
-            type="button"
-            role="checkbox"
-            aria-checked={on}
-            disabled={disabled}
-            onClick={() => onToggle(m.slug)}
-            className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12.5px] transition-colors disabled:opacity-60 ${
-              on
-                ? "border-brand bg-brand/5 text-ink"
-                : "border-line bg-panel text-mut hover:border-[#31384c]"
-            }`}
-          >
-            <span
-              className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded border ${
-                on ? "border-brand bg-brand" : "border-line"
-              }`}
-            >
-              {on ? <Check size={10} className="text-bg" /> : null}
-            </span>
-            {m.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+import { AccessPicker, accessPayload, JoinPanel, NO_ACCESS, RolesPanel, type Access } from "@/components/collaborators/TopicAccess";
 
 // Pull the friendliest message out of a 422 validation error (falls back to a
 // generic line for anything else).
@@ -80,7 +35,7 @@ function grantErrorText(e: unknown): string {
     const body = e.message.replace(/^API \d+: /, "");
     try {
       const j = JSON.parse(body);
-      const first = j?.errors?.email?.[0] ?? j?.errors?.modules?.[0] ?? j?.message;
+      const first = (Object.values(j?.errors ?? {}) as string[][])[0]?.[0] ?? j?.message;
       if (typeof first === "string" && first) return first;
     } catch {
       /* not JSON — fall through */
@@ -108,32 +63,29 @@ export function CollaboratorManager({
   topicId: number | null;
   ceilingNote?: React.ReactNode;
 }) {
-  const [catalog, setCatalog] = useState<ModuleCatalogItem[]>([]);
-  const [collabs, setCollabs] = useState<Collaborator[] | null>(null);
+  const [data, setData] = useState<CollaboratorsResponse | null>(null);
+  const catalog = data?.modules_catalog ?? [];
+  const roles = data?.roles ?? [];
+  const collabs = data?.collaborators ?? null;
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
   const [email, setEmail] = useState("");
-  const [newModules, setNewModules] = useState<string[]>([]);
+  const [newAccess, setNewAccess] = useState<Access>(NO_ACCESS);
   const [busy, setBusy] = useState(false);
 
   const [editing, setEditing] = useState<number | null>(null);
-  const [editModules, setEditModules] = useState<string[]>([]);
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [revoking, setRevoking] = useState<number | null>(null);
+  const [editAccess, setEditAccess] = useState<Access>(NO_ACCESS);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Grant/edit is 2FA-gated — guard() prompts enroll/verify + retries once cleared.
   const { guard, modal: stepUpModal } = useStepUpGuard();
 
-  const loadCollabs = useCallback(async (id: number) => {
-    setCollabs(null);
+  const load = useCallback(async (id: number) => {
     try {
-      const res = await cytapi.collaborators.list(id);
-      setCatalog(res.modules_catalog);
-      setCollabs(res.collaborators);
+      setData(await cytapi.collaborators.list(id));
       setLoadErr(null);
     } catch (e) {
-      setCollabs([]);
+      setData(null);
       setLoadErr(
         e instanceof ApiError && e.status === 404
           ? "You're not authorized to manage this license, or it no longer exists."
@@ -142,97 +94,101 @@ export function CollaboratorManager({
     }
   }, []);
 
-  // Reset the transient add/edit state whenever the selected license changes, then load.
+  // Another license: start clean, then load it.
   useEffect(() => {
+    setData(null);
+    setLoadErr(null);
     setEditing(null);
     setEmail("");
-    setNewModules([]);
+    setNewAccess(NO_ACCESS);
     setMsg(null);
-    if (topicId != null) loadCollabs(topicId);
-    else setCollabs(null);
-  }, [topicId, loadCollabs]);
+    if (topicId != null) load(topicId);
+  }, [topicId, load]);
 
-  function toggle(list: string[], slug: string): string[] {
-    return list.includes(slug) ? list.filter((s) => s !== slug) : [...list, slug];
-  }
-
-  async function grant() {
-    if (topicId == null || !email.trim() || busy) return;
+  // Every change goes through here: two-factor prompt if the API asks for one, then the
+  // result, then fresh lists. True when it went through.
+  async function run(action: () => Promise<unknown>, done: string): Promise<boolean> {
+    if (topicId == null || busy) return false;
     setBusy(true);
     setMsg(null);
     try {
-      await guard(() =>
-        cytapi.collaborators.grant(topicId, {
-          email: email.trim(),
-          modules: newModules,
-        }),
-      );
-      setEmail("");
-      setNewModules([]);
-      await loadCollabs(topicId);
-      setMsg({ ok: true, text: "Collaborator added." });
+      await guard(action);
+      await load(topicId);
+      setMsg({ ok: true, text: done });
+      return true;
     } catch (e) {
-      if (e instanceof Error && e.message === STEP_UP_CANCELLED) return;
-      setMsg({ ok: false, text: grantErrorText(e) });
+      if (!(e instanceof Error && e.message === STEP_UP_CANCELLED)) setMsg({ ok: false, text: grantErrorText(e) });
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
+  async function grant() {
+    if (topicId == null || !email.trim()) return;
+    const ok = await run(
+      () => cytapi.collaborators.grant(topicId, { email: email.trim(), ...accessPayload(newAccess) }),
+      "Collaborator added.",
+    );
+    if (ok) {
+      setEmail("");
+      setNewAccess(NO_ACCESS);
+    }
+  }
+
   function startEdit(c: Collaborator) {
     setEditing(c.id);
-    setEditModules(c.modules);
+    setEditAccess({ roleId: c.role_id, modules: c.role_id ? [] : c.modules });
     setMsg(null);
   }
 
   async function saveEdit(id: number) {
-    if (topicId == null || savingEdit) return;
-    setSavingEdit(true);
-    setMsg(null);
-    try {
-      await guard(() => cytapi.collaborators.setModules(topicId, id, editModules));
-      setEditing(null);
-      await loadCollabs(topicId);
-      setMsg({ ok: true, text: "Grants updated." });
-    } catch (e) {
-      if (e instanceof Error && e.message === STEP_UP_CANCELLED) return;
-      setMsg({ ok: false, text: grantErrorText(e) });
-    } finally {
-      setSavingEdit(false);
-    }
+    if (topicId == null) return;
+    if (await run(() => cytapi.collaborators.setAccess(topicId, id, accessPayload(editAccess)), "Access updated.")) setEditing(null);
   }
 
-  async function revoke(id: number) {
-    if (topicId == null || revoking != null) return;
-    setRevoking(id);
-    setMsg(null);
-    try {
-      await cytapi.collaborators.revoke(topicId, id);
-      await loadCollabs(topicId);
-      setMsg({ ok: true, text: "Collaborator revoked." });
-    } catch {
-      setMsg({ ok: false, text: "Couldn't revoke that collaborator. Please try again." });
-    } finally {
-      setRevoking(null);
-    }
-  }
+  const inUse: Record<number, number> = {};
+  for (const c of collabs ?? []) if (c.active && c.role_id) inUse[c.role_id] = (inUse[c.role_id] ?? 0) + 1;
 
   if (topicId == null) return null;
 
   return (
     <>
+      {msg && (
+        <p role="status" className={`mb-4 text-[13px] ${msg.ok ? "text-good" : "text-bad"}`}>
+          {msg.text}
+        </p>
+      )}
+
+      {data && (
+        <>
+          <JoinPanel
+            topicId={topicId}
+            joinCode={data.join_code}
+            requests={data.join_requests}
+            roles={roles}
+            catalog={catalog}
+            busy={busy}
+            run={run}
+          />
+          <RolesPanel topicId={topicId} roles={roles} catalog={catalog} inUse={inUse} busy={busy} run={run} />
+        </>
+      )}
+
       {/* Current collaborators */}
       <div className="mb-5">
         <div className="mb-2 text-[12px] uppercase tracking-wider text-dim">
           Collaborators on this license
         </div>
-        {collabs == null ? (
+        {loadErr ? (
+          <p className="rounded-xl border border-line bg-panel2 px-3 py-3 text-[13px] text-bad">{loadErr}</p>
+        ) : collabs == null ? (
           <div className="flex items-center gap-2 text-[13px] text-mut">
             <Loader2 size={14} className="animate-spin" /> Loading collaborators…
           </div>
         ) : collabs.length === 0 ? (
           <p className="rounded-xl border border-line bg-panel2 px-3 py-3 text-[13px] text-mut">
-            {loadErr ?? "No collaborators yet. Add one below to grant module access."}
+            No collaborators yet. Add one below, or share the ask-to-join link.
           </p>
         ) : (
           <ul className="grid gap-2">
@@ -258,6 +214,9 @@ export function CollaboratorManager({
                     </div>
                     {editing !== c.id && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {c.role_id && (
+                          <span className="text-[12px] font-semibold text-mut">{roles.find((r) => r.id === c.role_id)?.name}:</span>
+                        )}
                         {c.modules.length === 0 ? (
                           <span className="text-[11.5px] text-dim">
                             No modules granted
@@ -282,19 +241,15 @@ export function CollaboratorManager({
                         onClick={() => startEdit(c)}
                         className="flex items-center gap-1.5 rounded-xl border border-line bg-panel px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:border-[#31384c]"
                       >
-                        <SlidersHorizontal size={14} /> Edit modules
+                        <SlidersHorizontal size={14} /> Edit access
                       </button>
                       <button
                         type="button"
-                        onClick={() => revoke(c.id)}
-                        disabled={revoking === c.id}
+                        onClick={() => run(() => cytapi.collaborators.revoke(topicId, c.id), "Collaborator revoked.")}
+                        disabled={busy}
                         className="flex items-center gap-1.5 rounded-xl border border-line bg-panel px-3 py-1.5 text-[13px] font-semibold text-bad transition-colors hover:border-[#3a1a1a] disabled:opacity-60"
                       >
-                        {revoking === c.id ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={14} />
-                        )}
+                        <Trash2 size={14} />
                         Revoke
                       </button>
                     </div>
@@ -305,22 +260,24 @@ export function CollaboratorManager({
                 {editing === c.id && (
                   <div className="mt-3 rounded-lg border border-line bg-panel p-3">
                     <div className="mb-2 text-[11.5px] uppercase tracking-wider text-dim">
-                      Modules {c.name || c.email} may access
+                      What {c.name || c.email} may open
                     </div>
-                    <ModuleChecklist
+                    <AccessPicker
+                      who={`Access for ${c.name || c.email}`}
+                      roles={roles}
                       catalog={catalog}
-                      selected={editModules}
-                      onToggle={(s) => setEditModules((cur) => toggle(cur, s))}
-                      disabled={savingEdit}
+                      value={editAccess}
+                      onChange={setEditAccess}
+                      disabled={busy}
                     />
                     <div className="mt-3 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => saveEdit(c.id)}
-                        disabled={savingEdit}
+                        disabled={busy}
                         className="cyt-gradient-bg flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-[13px] font-bold text-bg disabled:opacity-60"
                       >
-                        {savingEdit ? (
+                        {busy ? (
                           <Loader2 size={14} className="animate-spin" />
                         ) : (
                           <Check size={14} />
@@ -330,7 +287,7 @@ export function CollaboratorManager({
                       <button
                         type="button"
                         onClick={() => setEditing(null)}
-                        disabled={savingEdit}
+                        disabled={busy}
                         className="flex items-center gap-1.5 rounded-xl border border-line bg-panel px-3 py-1.5 text-[13px] font-semibold text-mut transition-colors hover:text-ink disabled:opacity-60"
                       >
                         <X size={14} /> Cancel
@@ -365,12 +322,14 @@ export function CollaboratorManager({
           </label>
           <div>
             <span className="mb-1 block text-[12px] uppercase tracking-wider text-dim">
-              Modules to grant
+              What they may open
             </span>
-            <ModuleChecklist
+            <AccessPicker
+              who="Access for the new collaborator"
+              roles={roles}
               catalog={catalog}
-              selected={newModules}
-              onToggle={(s) => setNewModules((cur) => toggle(cur, s))}
+              value={newAccess}
+              onChange={setNewAccess}
               disabled={busy}
             />
             <p className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-dim">
@@ -392,11 +351,6 @@ export function CollaboratorManager({
               )}
               Add collaborator
             </button>
-            {msg && (
-              <span className={`text-[13px] ${msg.ok ? "text-good" : "text-bad"}`}>
-                {msg.text}
-              </span>
-            )}
           </div>
         </div>
       </div>
