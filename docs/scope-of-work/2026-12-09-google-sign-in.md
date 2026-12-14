@@ -53,7 +53,7 @@ on its www address). Register bare, www and app.
 
 ## Acceptance
 
-- [x] `npm test`: 19/19 (5 suites; 2 new).
+- [x] `npm test`: 29/29 (8 suites; 2 new; after merging main, 2026-12-14).
 - [x] `next lint`: no new warnings (one existing warning in `leaderboard/page.tsx`).
 - [x] `tsc --noEmit` clean; `next build` succeeds (`/signin/oauth/[provider]` added).
 - [x] Local check against a stub API: button shows when Google is configured, hidden when not;
