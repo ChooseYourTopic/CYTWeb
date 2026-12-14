@@ -13,54 +13,39 @@
 
 ## Goal
 
-Add "Sign in with Google" to chooseyourtopic.com, working the same way it does in
-LeadInterlink, without changing phone/SMS sign-in.
+"Add google login to chooseyourtopic.com" and "Chooseyourtopic login system needs to run more
+like venuetool flow".
 
 ## In scope
 
-- `/signin`: a "Continue with Google" button above the phone form and on the email
-  log-in / create-account form, with an "or" divider. It only appears when CYTAPI reports
-  Google as configured (`GET /api/v1/auth/oauth/providers`), so nothing changes until the
-  API side is switched on.
-- `src/lib/oauth.ts`: the redirect leg (state, nonce, PKCE S256 held in `sessionStorage`
-  for 10 minutes, single use), same-site `next` only, plain-language error messages.
-- `/signin/oauth/[provider]`: Google's return address. Checks `state`, posts `code` +
-  `code_verifier` + `nonce` + `redirect_uri` (+ referral code) to
-  `POST /api/v1/auth/oauth/google/exchange`; CYTAPI sets the session cookies. Then
-  `/signin?oauth=done` finishes like the other doors (`?next` or the role chooser);
-  failures land on `/signin?oauth_error=<code>` with a readable message.
-- `cytapi.auth.oauthProviders` / `cytapi.auth.oauthExchange` in `src/lib/api.ts`.
-- Tests: `src/lib/__tests__/oauth.test.ts`, `src/components/__tests__/OAuthButtons.test.tsx`.
+- `/signin`: one card with VenueTool's three tabs: Sign in (opens first, `DEFAULT_TAB`),
+  Create account, Phone. `?mode=signin|register|phone` opens a specific tab.
+- Google's own button and popup on Sign in and Create account (`GoogleButton`, `lib/oauth.ts`).
+  Shown only when CYTAPI has a Google client id.
+- Signing in with an unknown Google email asks first: create a new account, or choose another
+  Google account. No silent accounts.
+- Settings → Google sign-in: link or unlink (`GoogleLink`).
+- Kept: forgot password, nickname login, country picker, shared-phone account picker, role
+  chooser, `?next=`.
+- Code defaults, `.env.example` and the README point at the live API, never localhost.
 
 ## Out of scope
 
-- "Link Google" in Settings for a signed-in account (follow-up).
-- Google One Tap / native apps.
+- The rest of VenueTool's user-management pattern
+  (`2026-12-14-venuetool-user-management.md`).
 - Production deploy and the Google Cloud Console setup (owner).
 
 ## Approach
 
-Mirrors LeadInterlink (LIWEB `lib/oauth.ts`, `OAuthButtons`, `/api/auth/oauth/[provider]/…`):
-the provider list and client id come from the API, the client secret never reaches the web,
-the API does the code exchange and token checks. CYT's web calls CYTAPI from the browser
-with cookies (no server-side session of its own), so the pending sign-in sits in
-`sessionStorage` and the callback is a client page instead of LIWEB's route handlers.
-No new web environment variable: the Google client id is served by CYTAPI.
-
-Google only accepts registered return addresses, so each origin the site is served on needs
-`<origin>/signin/oauth/google` in the OAuth client (LeadInterlink hit `redirect_uri_mismatch`
-on its www address). Register bare, www and app.
+First built on 2026-12-09 as LeadInterlink's redirect flow; changed on 2026-12-14 to
+VenueTool's popup: no redirect page, no client secret, no web environment variable.
 
 ## Acceptance
 
-- [x] `npm test`: 29/29 (8 suites; 2 new; after merging main, 2026-12-14).
-- [x] `next lint`: no new warnings (one existing warning in `leaderboard/page.tsx`).
-- [x] `tsc --noEmit` clean; `next build` succeeds (`/signin/oauth/[provider]` added).
-- [x] Local check against a stub API: button shows when Google is configured, hidden when not;
-      a bad return (`?code&state` with no pending sign-in) lands on `/signin` with
-      "That sign-in link expired…". Screenshot: `docs/screenshots/google-sign-in/signin.jpg`.
-- [ ] After the CYTAPI PR is deployed and the Google client is set up: sign in with Google
-      as the owner and confirm it opens the existing account.
+- [x] `npm test` 31/31, `tsc --noEmit`, `next build`; no new lint warnings.
+- [x] Screenshots: `docs/screenshots/google-sign-in/before-after.png` and `details.png`
+      (API answers stubbed in the browser; Google drew its real button).
+- [ ] After deploy with the real client id: the owner signs in with Google and lands in the
+      existing account.
 
 ## Outcome (fill in at merge)
-

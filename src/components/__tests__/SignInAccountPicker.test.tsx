@@ -27,6 +27,7 @@ const api = cytapi as unknown as {
 
 async function enterCode() {
   render(<SignInPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Phone" }));
   fireEvent.change(screen.getByPlaceholderText("(555) 123-4567"), {
     target: { value: "5551234567" },
   });

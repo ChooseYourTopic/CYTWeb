@@ -4,9 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  Smartphone,
   ShieldCheck,
-  Mail,
   Eye,
   EyeOff,
   LayoutDashboard,
@@ -15,8 +13,8 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { cytapi, type SmsAccountChoice } from "@/lib/api";
-import { oauthErrorMessage } from "@/lib/oauth";
-import { OAuthButtons } from "@/components/auth/OAuthButtons";
+import { oauthErrorMessage, oauthRefusal, type GoogleIntent } from "@/lib/oauth";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 
 /**
  * Country dialing codes for the sign-in selector. Kept short and NANP-first
@@ -111,8 +109,19 @@ function safeNext(): string | null {
   return next;
 }
 
+/** The three doors, in VenueTool's order. `?mode=` in the URL opens a specific one. */
+type Tab = "signin" | "register" | "phone";
+const TABS: { key: Tab; label: string }[] = [
+  { key: "signin", label: "Sign in" },
+  { key: "register", label: "Create account" },
+  { key: "phone", label: "Phone" },
+];
+/** The tab /signin opens on. */
+const DEFAULT_TAB: Tab = "signin";
+
 /**
- * Phone-first, SMS-code sign-in. Two steps:
+ * One card, three tabs (VenueTool's flow): Sign in and Create account offer Google, then email
+ * + password; Phone is the SMS code:
  *   1) enter mobile number → POST /auth/sms/request → code texted
  *   2) enter the 6-digit code → POST /auth/sms/verify → session
  *   3) only if the number is on several accounts: pick one → POST /auth/sms/choose
@@ -128,9 +137,10 @@ export default function SignInPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  // Email/password path (secondary to phone SMS-OTP).
-  const [emailMode, setEmailMode] = useState(false);
-  const [registering, setRegistering] = useState(false);
+  const [tab, setTab] = useState<Tab>(DEFAULT_TAB);
+  const registering = tab === "register";
+  // "Sign in" with a Google account nobody uses here: say which one, and let them choose.
+  const [googleNoAccount, setGoogleNoAccount] = useState<{ email: string; idToken: string } | null>(null);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
@@ -140,14 +150,18 @@ export default function SignInPage() {
   // A number can be on several accounts: after the code checks out, pick one.
   const [accountChoices, setAccountChoices] = useState<SmsAccountChoice[] | null>(null);
 
-  // "Start free" in the site header links here with ?mode=register: open the
-  // email form straight on account creation.
+  // "Start free" in the site header links here with ?mode=register.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("mode") === "register") {
-      setEmailMode(true);
-      setRegistering(true);
-    }
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    const wanted = TABS.find((t) => t.key === mode);
+    if (wanted) setTab(wanted.key);
   }, []);
+
+  function chooseTab(next: Tab) {
+    setTab(next);
+    setError(null);
+    setGoogleNoAccount(null);
+  }
 
   // After any successful sign-in, read the account's roles. More than one door →
   // show the chooser; exactly one → go straight there. Signed-in users land on the home page.
@@ -172,22 +186,6 @@ export default function SignInPage() {
     }
   }
 
-  // Back from "Continue with Google" (/signin/oauth/[provider]): CYTAPI already set the
-  // session, so finish exactly like the other doors (?next or the role chooser); or show why
-  // it didn't work.
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const oauthError = oauthErrorMessage(q.get("oauth_error"));
-    if (oauthError) {
-      setError(oauthError);
-    } else if (q.get("oauth") === "done") {
-      setBusy(true);
-      afterAuth();
-    }
-    // Runs once on arrival; afterAuth only reads the URL and the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Enter a chosen role: remember it (so the app can reflect the active view and
   // offer a later "switch role") and navigate to that door.
   function enterRole(opt: RoleOption) {
@@ -197,6 +195,24 @@ export default function SignInPage() {
       /* non-fatal — routing still works without the persisted hint */
     }
     window.location.href = opt.href;
+  }
+
+  // "Sign in" never quietly creates an account; only "Create account" (or the explicit
+  // button in the notice) sends intent=signup.
+  async function googleSignIn(idToken: string, intent: GoogleIntent) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setGoogleNoAccount(null);
+    try {
+      await cytapi.auth.google(idToken, intent);
+      await afterAuth();
+    } catch (e) {
+      const { error: code, email } = oauthRefusal(e);
+      if (code === "account_not_found") setGoogleNoAccount({ email: email ?? "this Google account", idToken });
+      else setError(oauthErrorMessage(code));
+      setBusy(false);
+    }
   }
 
   async function passwordSignIn() {
@@ -390,21 +406,43 @@ export default function SignInPage() {
               </div>
               {error && <p className="mt-2 text-[13px] text-bad">{error}</p>}
             </>
-          ) : emailMode ? (
+          ) : tab !== "phone" ? (
             <>
-              <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-line bg-panel2">
-                <Mail size={20} className="text-brand" />
-              </div>
-              <h1 className="text-[26px] font-bold tracking-[-0.5px]">
-                {registering ? "Create account" : "Log in with email"}
-              </h1>
-              <p className="mt-2 text-[14px] text-mut">
-                {registering
-                  ? "Register with an email and a password."
-                  : "Use your email or nickname and password."}
-              </p>
+              <h1 className="sr-only">{registering ? "Create account" : "Sign in"}</h1>
+              <SignInTabs active={tab} onSelect={chooseTab} />
 
-              <OAuthButtons next={safeNext()} />
+              <GoogleButton
+                divider
+                text={registering ? "signup_with" : "signin_with"}
+                onCredential={(t) => googleSignIn(t, registering ? "signup" : "signin")}
+              />
+              {googleNoAccount && (
+                <div role="alert" className="mt-5 rounded-xl border border-line bg-panel2 p-4 text-[13.5px] text-mut">
+                  <p>
+                    No ChooseYourTopic account uses{" "}
+                    <strong className="break-all text-ink">{googleNoAccount.email}</strong> yet. If you signed up
+                    with a different Google account, choose that one. If you signed up with your phone, use the
+                    Phone tab, then link Google in Settings.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => googleSignIn(googleNoAccount.idToken, "signup")}
+                      className="cyt-gradient-bg rounded-xl px-4 py-2 text-[13.5px] font-bold text-bg disabled:opacity-60"
+                    >
+                      Create a new account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGoogleNoAccount(null)}
+                      className="rounded-xl border border-line px-4 py-2 text-[13.5px] font-semibold text-ink"
+                    >
+                      Choose another Google account
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <label className="mt-6 block text-[12px] uppercase tracking-wider text-dim">
                 {registering ? "Email" : "Email or nickname"}
@@ -486,43 +524,14 @@ export default function SignInPage() {
                 disabled={busy}
                 className="cyt-gradient-bg mt-5 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-[15px] font-bold text-bg disabled:opacity-60"
               >
-                {busy ? "Working…" : registering ? "Create account" : "Log in"}
+                {busy ? "Working…" : registering ? "Create account" : "Sign in"}
                 {!busy && <ArrowRight size={16} strokeWidth={2.5} />}
               </button>
-
-              <div className="mt-4 flex items-center justify-between text-[13px]">
-                <button
-                  onClick={() => {
-                    setEmailMode(false);
-                    setError(null);
-                  }}
-                  className="text-mut transition-colors hover:text-ink"
-                >
-                  ← Use phone instead
-                </button>
-                <button
-                  onClick={() => {
-                    setRegistering((r) => !r);
-                    setError(null);
-                  }}
-                  className="text-brand hover:underline"
-                >
-                  {registering ? "Have an account? Log in" : "Create an account"}
-                </button>
-              </div>
             </>
           ) : step === "phone" ? (
             <>
-              <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-line bg-panel2">
-                <Smartphone size={20} className="text-brand" />
-              </div>
-              <h1 className="text-[26px] font-bold tracking-[-0.5px]">Sign in</h1>
-              <p className="mt-2 text-[14px] text-mut">
-                Enter your mobile number and we&apos;ll text you a one-time code.
-                No password to remember.
-              </p>
-
-              <OAuthButtons next={safeNext()} />
+              <h1 className="sr-only">Sign in with your phone</h1>
+              <SignInTabs active={tab} onSelect={chooseTab} />
 
               <label
                 htmlFor="phone"
@@ -573,21 +582,8 @@ export default function SignInPage() {
               </button>
 
               <p className="mt-4 text-center text-[12.5px] text-dim">
-                New here? The same code creates your account. Message &amp; data
-                rates may apply.
-              </p>
-              <p className="mt-3 text-center text-[12.5px] text-dim">
-                or{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmailMode(true);
-                    setError(null);
-                  }}
-                  className="text-brand hover:underline"
-                >
-                  log in with email
-                </button>
+                We&apos;ll text you a one-time code, no password needed. New here? The same code
+                creates your account. Message &amp; data rates may apply.
               </p>
             </>
           ) : (
@@ -673,5 +669,29 @@ export default function SignInPage() {
         </p>
       </section>
     </main>
+  );
+}
+
+/** Equal-width tabs at the top of the card, the active one filled with the brand colour. */
+function SignInTabs({ active, onSelect }: { active: Tab; onSelect: (t: Tab) => void }) {
+  return (
+    <div role="tablist" aria-label="Ways to sign in" className="grid grid-cols-3 gap-2">
+      {TABS.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          role="tab"
+          aria-selected={t.key === active}
+          onClick={() => onSelect(t.key)}
+          className={
+            t.key === active
+              ? "cyt-gradient-bg rounded-xl px-2 py-2.5 text-[13.5px] font-bold text-bg"
+              : "rounded-xl border border-line bg-panel2 px-2 py-2.5 text-[13.5px] font-semibold text-mut transition-colors hover:text-ink"
+          }
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
   );
 }

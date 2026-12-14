@@ -3,7 +3,7 @@
 // try/catch and fall back to skeletons when the backend is not up.
 
 import { getRef } from "./ref";
-import type { OAuthProvider } from "./oauth";
+import type { GoogleIntent, OAuthProvider } from "./oauth";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://chooseyourtopic.com";
 const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "";
@@ -915,6 +915,8 @@ export type MeProfile = {
   email: string | null;
   // Whether the user has a login password set (phone-first users start without one).
   has_password?: boolean;
+  // Linked outside sign-ins (Google).
+  identities?: { provider: string; email: string | null }[];
   is_admin: boolean;
   // Support-team member (admin-portal support queue); staff = admin OR support.
   is_support?: boolean;
@@ -2215,18 +2217,15 @@ export const cytapi = {
     // via the 401 interceptor; exposed for explicit use too).
     refresh: () => client.post<{ authenticated: boolean }>("/auth/refresh"),
     logout: () => client.post<void>("/auth/logout"),
-    // "Continue with Google" (OpenID Connect; CYTAPI holds the client secret). providers =
-    // which buttons to show; oauthExchange = hand the returned code to CYTAPI, which verifies
-    // the Google id_token, links/creates the account and sets the session cookies.
+    // Sign in with Google: CYTAPI serves the client id and verifies the id_token from Google's
+    // popup. "signin" answers 404 account_not_found instead of creating an account.
     oauthProviders: () => client.get<{ providers: OAuthProvider[] }>("/auth/oauth/providers"),
-    oauthExchange: (
-      provider: string,
-      payload: { code: string; redirect_uri: string; code_verifier: string; nonce: string },
-    ) =>
-      client.post<{ authenticated: boolean; email?: string; is_admin?: boolean; created?: boolean }>(
-        `/auth/oauth/${encodeURIComponent(provider)}/exchange`,
-        { ...payload, ref: getRef() },
-      ),
+    google: (idToken: string, intent: GoogleIntent) =>
+      client.post<{ authenticated: boolean; created: boolean }>("/auth/oauth/google/token", {
+        id_token: idToken,
+        intent,
+        ref: getRef(),
+      }),
   },
 
   // The signed-in user's own surfaces (session-backed; require credentials).
@@ -2485,6 +2484,12 @@ export const cytapi = {
       client.post<{ sent: boolean }>("/me/phone/request", { phone }),
     verify: (phone: string, code: string) =>
       client.post<{ phone: string }>("/me/phone/verify", { phone, code }),
+  },
+  // Settings "Link Google": connect / disconnect Google sign-in on this account.
+  googleLink: {
+    link: (idToken: string) =>
+      client.post<{ provider: string; email: string | null }>("/me/oauth/google", { id_token: idToken }),
+    unlink: () => client.del<{ ok: boolean }>("/me/oauth/google"),
   },
   updatePassword: (patch: {
     current_password?: string;

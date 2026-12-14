@@ -1,130 +1,90 @@
-// "Continue with Google" — browser helpers for the OpenID Connect redirect leg.
-//
-// Same design as LeadInterlink: CYTAPI owns the provider config and the client SECRET and does
-// the code exchange + id_token checks; the web only runs the redirect leg with state + nonce +
-// PKCE. One difference: CYT's web talks to CYTAPI from the browser with cookies, so the pending
-// sign-in lives in sessionStorage (per tab, per origin) and the callback page posts the code
-// to CYTAPI itself, which sets the session cookies directly.
+// Sign in with Google through Google Identity Services, the same way VenueTool does it: Google
+// draws its own button, opens its own popup, and hands the page an id_token. CYTAPI verifies
+// that token. Only the (public) client id is involved, and CYTAPI serves it, so the web needs
+// no secret, no redirect page and no environment variable.
 
-export type OAuthProvider = {
-  id: string;
-  label: string;
-  client_id: string;
-  authorization_endpoint: string;
-  scopes: string;
-  web: boolean;
+import { ApiError } from "./api";
+
+export type OAuthProvider = { id: string; label: string; client_id: string };
+
+/** "signin" never creates an account; only "signup" may. */
+export type GoogleIntent = "signin" | "signup";
+
+type GoogleId = {
+  initialize: (opts: {
+    client_id: string;
+    callback: (r: { credential?: string }) => void;
+    ux_mode?: "popup";
+    auto_select?: boolean;
+  }) => void;
+  renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
 };
 
-// p = provider, s = state, n = nonce, v = PKCE verifier, next = where to land afterwards.
-export type OAuthPending = { p: string; s: string; n: string; v: string; next: string | null; at: number };
-
-const PENDING_KEY = "cyt_oauth_pending";
-const PENDING_MS = 10 * 60 * 1000;
-
-export function b64url(bytes: Uint8Array): string {
-  let bin = "";
-  bytes.forEach((b) => (bin += String.fromCharCode(b)));
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-export function randomToken(bytes = 32): string {
-  const buf = new Uint8Array(bytes);
-  crypto.getRandomValues(buf);
-  return b64url(buf);
-}
-
-/** PKCE S256 challenge for a verifier. */
-export async function pkceChallenge(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  return b64url(new Uint8Array(digest));
-}
-
-/** Only same-site relative paths survive the round trip (no open redirect). */
-export function safeNext(raw: string | null | undefined): string | null {
-  const v = String(raw ?? "");
-  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : null;
-}
-
-/**
- * Where Google sends the browser back. Must be listed EXACTLY in the Google OAuth client's
- * "Authorized redirect URIs" for every origin the site is served on (bare, www, app).
- */
-export function redirectUri(origin: string, provider: string): string {
-  return `${origin.replace(/\/+$/, "")}/signin/oauth/${encodeURIComponent(provider)}`;
-}
-
-export function authorizeUrl(
-  provider: OAuthProvider,
-  pending: Pick<OAuthPending, "s" | "n">,
-  challenge: string,
-  origin: string,
-): string {
-  const url = new URL(provider.authorization_endpoint);
-  url.searchParams.set("client_id", provider.client_id);
-  url.searchParams.set("redirect_uri", redirectUri(origin, provider.id));
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", provider.scopes);
-  url.searchParams.set("state", pending.s);
-  url.searchParams.set("nonce", pending.n);
-  url.searchParams.set("code_challenge", challenge);
-  url.searchParams.set("code_challenge_method", "S256");
-  url.searchParams.set("prompt", "select_account");
-  return url.toString();
-}
-
-export function savePending(p: OAuthPending): void {
-  try {
-    sessionStorage.setItem(PENDING_KEY, JSON.stringify(p));
-  } catch {
-    /* storage blocked: the callback will report state_mismatch */
+declare global {
+  interface Window {
+    google?: { accounts?: { id?: GoogleId } };
   }
 }
 
-/** Read AND clear the pending sign-in (single use). Expired or missing → null. */
-export function takePending(): OAuthPending | null {
-  try {
-    const raw = sessionStorage.getItem(PENDING_KEY);
-    sessionStorage.removeItem(PENDING_KEY);
-    const v = raw ? (JSON.parse(raw) as OAuthPending) : null;
-    if (v && typeof v.at === "number" && Date.now() - v.at < PENDING_MS) return v;
-  } catch {
-    /* fall through */
+const SCRIPT_SRC = "https://accounts.google.com/gsi/client";
+let loading: Promise<GoogleId> | null = null;
+
+/** Load Google's script once per page; a failed load can be retried. */
+export function loadGoogle(): Promise<GoogleId> {
+  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id);
+  loading ??= new Promise<GoogleId>((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = SCRIPT_SRC;
+    s.async = true;
+    s.onload = () => {
+      const id = window.google?.accounts?.id;
+      if (id) resolve(id);
+      else reject(new Error("gsi_unavailable"));
+    };
+    s.onerror = () => {
+      s.remove();
+      reject(new Error("gsi_load_failed"));
+    };
+    document.head.appendChild(s);
+  }).catch((e) => {
+    loading = null;
+    throw e;
+  });
+  return loading;
+}
+
+/** CYTAPI's JSON refusal, out of an ApiError message ("API 404: {...}"). */
+export function oauthRefusal(e: unknown): { error: string | null; email: string | null } {
+  if (e instanceof ApiError) {
+    try {
+      const body = JSON.parse(e.message.replace(/^API \d+:\s*/, "")) as { error?: string; email?: string };
+      return { error: body.error ?? null, email: body.email ?? null };
+    } catch {
+      /* not JSON */
+    }
   }
-  return null;
+  return { error: null, email: null };
 }
 
-/** Start the redirect to the provider's consent screen. */
-export async function startOAuth(provider: OAuthProvider, next: string | null): Promise<void> {
-  const pending: OAuthPending = {
-    p: provider.id,
-    s: randomToken(),
-    n: randomToken(),
-    v: randomToken(48),
-    next: safeNext(next),
-    at: Date.now(),
-  };
-  const challenge = await pkceChallenge(pending.v);
-  savePending(pending);
-  window.location.assign(authorizeUrl(provider, pending, challenge, window.location.origin));
-}
-
-/** Plain-language message for an error code from the provider or CYTAPI. */
-export function oauthErrorMessage(code: string | null): string | null {
-  if (!code) return null;
+/** Plain-language message for a refusal. */
+export function oauthErrorMessage(code: string | null): string {
   switch (code) {
-    case "cancelled":
-      return "Google sign-in was cancelled.";
     case "account_exists_unverified_email":
-      return "An account with this email already exists. Sign in with your phone or password instead.";
+    case "link_required":
+      return "An account with this email already exists. Sign in with your phone or password, then link Google in Settings.";
+    case "account_mismatch":
+      return "This account is linked to a different Google account. Choose that one, or sign in with your phone or password.";
     case "email_not_verified":
       return "Your Google email isn't verified yet, so we can't use it to sign in.";
     case "signup_disabled":
-      return "No ChooseYourTopic account uses this Google email. Sign in with your phone first.";
-    case "provider_unavailable":
-      return "Google sign-in isn't available right now. Use your phone instead.";
-    case "state_mismatch":
-      return "That sign-in link expired. Please try Continue with Google again.";
+      return "New accounts with Google are switched off right now. Create one with your phone or email.";
+    case "identity_in_use":
+      return "That Google account is already linked to another ChooseYourTopic account.";
+    case "already_linked":
+      return "A Google account is already linked. Unlink it first.";
+    case "only_sign_in_method":
+      return "Google is the only way into this account. Set a password or add a phone number first.";
     default:
-      return "Google sign-in didn't work. Please try again, or use your phone.";
+      return "Google sign-in didn't work. Please try again.";
   }
 }
