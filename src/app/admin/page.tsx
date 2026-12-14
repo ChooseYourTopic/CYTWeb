@@ -14,13 +14,12 @@ import {
   ShieldCheck,
   Send,
   UserCheck,
-  UserPlus,
-  UserMinus,
   Search,
   RefreshCw,
   Inbox,
   KeyRound,
 } from "lucide-react";
+import { UsersTab } from "@/components/admin/UsersTab";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { VoiceInputButton } from "@/components/ui/VoiceInputButton";
 import { AdminTwoFactorChallenge } from "@/components/security/TwoFactor";
@@ -31,7 +30,6 @@ import {
   totpChallenge,
   type StaffWhoami,
   type AdminOverview,
-  type AdminUserRow,
   type AdminCompanyRow,
   type SupportTicket,
   type TicketThread,
@@ -235,7 +233,7 @@ export default function AdminPage() {
       <div className="mt-6">
         {tab === "support" && <SupportQueue whoami={whoami} />}
         {tab === "overview" && <OverviewTab />}
-        {tab === "users" && <UsersTab isAdmin={isAdmin} />}
+        {tab === "users" && <UsersTab isAdmin={isAdmin} currentUserId={whoami.id} />}
         {tab === "companies" && <CompaniesTab />}
         {tab === "licenses" && <LicensesTab whoami={whoami} />}
         {tab === "activity" && <ActivityTab />}
@@ -889,199 +887,6 @@ function MiniStat({
       <div className="text-[11px] uppercase tracking-wider text-dim">{label}</div>
       <div className={`mt-1 text-[18px] font-bold ${toneCls}`}>{value}</div>
     </div>
-  );
-}
-
-/* --------------------------------- Users ---------------------------------- */
-
-function UsersTab({ isAdmin }: { isAdmin: boolean }) {
-  const [rows, setRows] = useState<AdminUserRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<number | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await cytapi.admin.users();
-      setRows(res.data);
-    } catch {
-      setError("Couldn't load users.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function toggleAdmin(u: AdminUserRow) {
-    setBusyId(u.id);
-    try {
-      await cytapi.admin.setAdmin(u.id, !u.is_admin);
-      await load();
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function toggleSupport(u: AdminUserRow) {
-    setBusyId(u.id);
-    try {
-      await cytapi.admin.setSupport(u.id, !u.is_support);
-      await load();
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function changeLicense(u: AdminUserRow, type: string) {
-    setBusyId(u.id);
-    try {
-      await cytapi.admin.setLicense(u.id, { type });
-      await load();
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  if (loading) return <PanelLoading label="Loading users…" />;
-  if (error) return <PanelError text={error} />;
-  if (rows.length === 0) return <PanelEmpty text="No users yet." />;
-
-  return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-panel">
-      <table className="w-full min-w-[720px] text-left text-[13px]">
-        <thead>
-          <tr className="border-b border-line text-[11px] uppercase tracking-wider text-dim">
-            <Th>User</Th>
-            <Th>Account</Th>
-            <Th>Contact</Th>
-            <Th>Roles</Th>
-            <Th>License</Th>
-            <Th className="text-right">Companies</Th>
-            <Th>Joined</Th>
-            {isAdmin && <Th className="text-right">Actions</Th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((u) => (
-            <tr key={u.id} className="border-b border-line/60 last:border-0">
-              <Td>
-                <span className="font-semibold text-ink">{u.name ?? "—"}</span>
-              </Td>
-              <Td>
-                <span className="font-mono text-[12px] text-dim">{u.account_number ?? "—"}</span>
-              </Td>
-              <Td>
-                <span className="text-mut">{u.email ?? u.phone ?? "—"}</span>
-              </Td>
-              <Td>
-                <div className="flex flex-wrap gap-1.5">
-                  {u.is_admin && (
-                    <Chip className="border-line bg-panel2 text-brand">Admin</Chip>
-                  )}
-                  {u.is_support && (
-                    <Chip className="border-line bg-panel2 text-good">Support</Chip>
-                  )}
-                  {!u.is_admin && !u.is_support && (
-                    <Chip className="border-line bg-panel2 text-dim">User</Chip>
-                  )}
-                </div>
-              </Td>
-              <Td>
-                <div className="flex flex-col gap-0.5">
-                  {isAdmin ? (
-                    <select
-                      className="cyt-input h-8 min-w-[130px] py-1 text-[12px] disabled:opacity-50"
-                      value={u.license?.type ?? "standard"}
-                      disabled={busyId === u.id}
-                      onChange={(e) => changeLicense(u, e.target.value)}
-                    >
-                      <option value="standard">Standard user</option>
-                      <option value="expert">Expert user</option>
-                      <option value="support">Support agent</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  ) : (
-                    <Chip className="border-line bg-panel2 text-mut">
-                      {u.license?.label ?? u.license?.type ?? "Standard user"}
-                    </Chip>
-                  )}
-                  <span className="font-mono text-[11px] text-dim">
-                    {u.license?.id ?? "—"}
-                    {u.license?.status && u.license.status !== "active" && (
-                      <span className="ml-1 text-warn">· {u.license.status}</span>
-                    )}
-                  </span>
-                </div>
-              </Td>
-              <Td className="text-right text-mut">{num(u.companies)}</Td>
-              <Td className="text-dim">{relTime(u.created_at)}</Td>
-              {isAdmin && (
-                <Td className="text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <RoleToggle
-                      active={u.is_admin}
-                      busy={busyId === u.id}
-                      onClick={() => toggleAdmin(u)}
-                      grantLabel="Grant admin"
-                      revokeLabel="Revoke admin"
-                    />
-                    <RoleToggle
-                      active={u.is_support}
-                      busy={busyId === u.id}
-                      onClick={() => toggleSupport(u)}
-                      grantLabel="Grant support"
-                      revokeLabel="Revoke support"
-                    />
-                  </div>
-                </Td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function RoleToggle({
-  active,
-  busy,
-  onClick,
-  grantLabel,
-  revokeLabel,
-}: {
-  active: boolean;
-  busy: boolean;
-  onClick: () => void;
-  grantLabel: string;
-  revokeLabel: string;
-}) {
-  const label = active ? revokeLabel : grantLabel;
-  return (
-    <button
-      onClick={onClick}
-      disabled={busy}
-      title={label}
-      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-60 ${
-        active
-          ? "border-[#3d1f1f] bg-[#1c0e0e] text-bad hover:border-[#5a2d2d]"
-          : "border-line bg-panel2 text-mut hover:border-[#31384c] hover:text-ink"
-      }`}
-    >
-      {busy ? (
-        <Loader2 size={12} className="animate-spin" />
-      ) : active ? (
-        <UserMinus size={12} />
-      ) : (
-        <UserPlus size={12} />
-      )}
-      {label}
-    </button>
   );
 }
 
