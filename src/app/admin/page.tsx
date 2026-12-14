@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Loader2,
   LifeBuoy,
+  ScrollText,
   LayoutDashboard,
   Users,
   Building2,
@@ -19,6 +20,7 @@ import {
   Inbox,
   KeyRound,
 } from "lucide-react";
+import { AuditTab } from "@/components/admin/AuditTab";
 import { UsersTab } from "@/components/admin/UsersTab";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { VoiceInputButton } from "@/components/ui/VoiceInputButton";
@@ -111,7 +113,8 @@ type TabKey =
   | "users"
   | "companies"
   | "licenses"
-  | "activity";
+  | "activity"
+  | "audit";
 
 const TABS: { key: TabKey; label: string; Icon: typeof LifeBuoy }[] = [
   { key: "support", label: "Support queue", Icon: LifeBuoy },
@@ -120,6 +123,7 @@ const TABS: { key: TabKey; label: string; Icon: typeof LifeBuoy }[] = [
   { key: "companies", label: "Companies", Icon: Building2 },
   { key: "licenses", label: "License access", Icon: KeyRound },
   { key: "activity", label: "Activity", Icon: Activity },
+  { key: "audit", label: "Audit log", Icon: ScrollText },
 ];
 
 /**
@@ -237,6 +241,7 @@ export default function AdminPage() {
         {tab === "companies" && <CompaniesTab />}
         {tab === "licenses" && <LicensesTab whoami={whoami} />}
         {tab === "activity" && <ActivityTab />}
+        {tab === "audit" && (isAdmin ? <AuditTab /> : <PanelEmpty text="Only admins can see the audit log." />)}
       </div>
     </main>
   );

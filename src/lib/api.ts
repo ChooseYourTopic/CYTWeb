@@ -1437,6 +1437,26 @@ export type AdminOverview = {
 
 export type AdminUserFilters = { q?: string; role?: string; license?: string; state?: string; page?: number };
 
+export type SignedInDevice = {
+  id: string;
+  user_agent: string | null;
+  ip: string | null;
+  current: boolean;
+  last_seen_at: string | null;
+  signed_in_at: string | null;
+};
+
+/** One line of the security log. A person is null once their account is deleted. */
+export type AuditEntry = {
+  id: number;
+  action: string;
+  actor: { id: number; name: string } | null;
+  user: { id: number; name: string } | null;
+  detail: Record<string, string | number | string[]> | null;
+  ip: string | null;
+  created_at: string;
+};
+
 /** One recorded change to someone's roles or license. */
 export type AccessChange = {
   id: number;
@@ -2555,6 +2575,10 @@ export const cytapi = {
     password_confirmation: string;
   }) => client.put<{ has_password: boolean }>("/me/password", patch),
   sendEmailVerification: () => client.post<{ sent: boolean }>("/me/email/verification"),
+  devices: {
+    list: () => client.get<{ data: SignedInDevice[] }>("/me/devices"),
+    signOut: (id: string) => client.del<{ ok: boolean }>(`/me/devices/${id}`),
+  },
   /** Sign out every other browser and device; this one stays. */
   endOtherSessions: () => client.post<{ ok: boolean }>("/me/sessions/end-others"),
   updatePreferences: (patch: {
@@ -2702,6 +2726,14 @@ export const cytapi = {
       ).toString();
       return client.get<{ data: AdminUserRow[]; meta: { total: number; page: number; last_page: number } }>(
         `/admin/users${qs ? `?${qs}` : ""}`,
+      );
+    },
+    audit: (filters: { action?: string; user?: number; page?: number }) => {
+      const qs = new URLSearchParams(
+        Object.entries(filters).filter(([, v]) => v !== "" && v != null).map(([k, v]) => [k, String(v)]),
+      ).toString();
+      return client.get<{ data: AuditEntry[]; meta: { total: number; page: number; last_page: number } }>(
+        `/admin/audit${qs ? `?${qs}` : ""}`,
       );
     },
     accessChanges: (id: number) => client.get<{ data: AccessChange[] }>(`/admin/users/${id}/access-changes`),
