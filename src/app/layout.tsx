@@ -1,3 +1,4 @@
+import { ViewAsBanner } from "@/components/admin/ViewAsBanner";
 import type { Metadata } from "next";
 import { BRAND } from "@/lib/brand";
 import { RefCapture } from "@/components/RefCapture";
@@ -22,6 +23,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body>
+        <ViewAsBanner />
         <RefCapture />
         {children}
       </body>
