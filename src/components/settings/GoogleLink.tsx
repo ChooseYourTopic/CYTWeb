@@ -51,6 +51,7 @@ export function GoogleLink({ me }: { me: MeProfile }) {
       ) : (
         <GoogleButton
           text="continue_with"
+          whenOff={<p className="text-[13px] text-dim">Google sign-in isn&apos;t available yet.</p>}
           onCredential={(idToken) =>
             run(async () => {
               setLinked(await cytapi.googleLink.link(idToken));

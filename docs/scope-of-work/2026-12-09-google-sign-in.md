@@ -42,7 +42,7 @@ VenueTool's popup: no redirect page, no client secret, no web environment variab
 
 ## Acceptance
 
-- [x] `npm test` 31/31, `tsc --noEmit`, `next build`; no new lint warnings.
+- [x] `npm test` 32/32, `tsc --noEmit`, `next build`; no new lint warnings.
 - [x] Screenshots: `docs/screenshots/google-sign-in/before-after.png` and `details.png`
       (API answers stubbed in the browser; Google drew its real button).
 - [ ] After deploy with the real client id: the owner signs in with Google and lands in the
