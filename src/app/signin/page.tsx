@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   ShieldCheck,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { ApiError, cytapi, type DefaultRole, type SignInResult, type SmsAccountChoice } from "@/lib/api";
-import { oauthErrorMessage, oauthRefusal, type GoogleIntent } from "@/lib/oauth";
+import { oauthErrorMessage, oauthRefusal, SUSPENDED, type GoogleIntent } from "@/lib/oauth";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { TwoFactorPrompt } from "@/components/auth/TwoFactorPrompt";
 
@@ -129,6 +130,19 @@ const DEFAULT_TAB: Tab = "signin";
  * Fail-soft: if the backend auth isn't live yet, the flow still advances so it
  * can be reviewed end-to-end against the live UI.
  */
+function isSuspended(e: unknown): boolean {
+  return oauthRefusal(e).error === "account_suspended";
+}
+
+/** Reports the URL's query now and whenever a link changes it on this same page. */
+function OnQuery({ run }: { run: (q: URLSearchParams) => void }) {
+  const query = useSearchParams();
+  const latest = useRef(run);
+  latest.current = run;
+  useEffect(() => latest.current(new URLSearchParams(query.toString())), [query]);
+  return null;
+}
+
 export default function SignInPage() {
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
@@ -154,15 +168,15 @@ export default function SignInPage() {
   // A number can be on several accounts: after the code checks out, pick one.
   const [accountChoices, setAccountChoices] = useState<SmsAccountChoice[] | null>(null);
 
-  // "Start free" in the site header links here with ?mode=register.
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
+  // "Start free" in the site header links here with ?mode=register, also from this very page.
+  function readQuery(q: URLSearchParams) {
+    if (q.get("error") === "account_suspended") setError(SUSPENDED);
     // An emailed sign-in link lands here when the account still owes its authenticator code.
     if (q.get("step") === "2fa") setNeedsCode(true);
     const mode = q.get("mode");
     const wanted = TABS.find((t) => t.key === mode);
     if (wanted) setTab(wanted.key);
-  }, []);
+  }
 
   function chooseTab(next: Tab) {
     setTab(next);
@@ -258,7 +272,9 @@ export default function SignInPage() {
       await finishSignIn(await cytapi.auth.passwordLogin(identifier.trim(), password));
     } catch (e) {
       setError(
-        e instanceof ApiError && e.status === 401
+        isSuspended(e)
+          ? SUSPENDED
+          : e instanceof ApiError && e.status === 401
           ? "Wrong email/nickname or password."
           : "We couldn't sign you in right now. Please try again shortly.",
       );
@@ -329,8 +345,17 @@ export default function SignInPage() {
       }
       setNote("Verified. Signing you in…");
       await finishSignIn(res);
-    } catch {
-      setError("Couldn't verify — the auth backend isn't live yet.");
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      setError(
+        isSuspended(e)
+          ? SUSPENDED
+          : status === 401
+            ? "That code didn't match. Check it and try again."
+            : status === 429
+              ? "Too many wrong codes. Wait a few minutes, then send a new one."
+              : "We couldn't check the code right now. Please try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -342,7 +367,12 @@ export default function SignInPage() {
     setError(null);
     try {
       await finishSignIn(await cytapi.auth.chooseSmsAccount(id));
-    } catch {
+    } catch (e) {
+      if (isSuspended(e)) {
+        setError(SUSPENDED);
+        setBusy(false);
+        return;
+      }
       // The verified code expired (10 minutes) or the list changed: start over.
       setAccountChoices(null);
       setStep("code");
@@ -354,6 +384,10 @@ export default function SignInPage() {
 
   return (
     <main className="mx-auto max-w-[1180px] px-6">
+      {/* Only this needs the boundary, so the page itself stays prerendered. */}
+      <Suspense>
+        <OnQuery run={readQuery} />
+      </Suspense>
       <SiteHeader />
 
       <section className="mx-auto mt-16 max-w-md">
