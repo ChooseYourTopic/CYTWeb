@@ -14,6 +14,7 @@ jest.mock("@/lib/api", () => {
         requestSmsCode: jest.fn(),
         verifySmsCode: jest.fn(),
         chooseSmsAccount: jest.fn(),
+        oauthProviders: jest.fn(),
       },
     },
   };
@@ -21,11 +22,12 @@ jest.mock("@/lib/api", () => {
 
 const api = cytapi as unknown as {
   me: jest.Mock;
-  auth: { requestSmsCode: jest.Mock; verifySmsCode: jest.Mock; chooseSmsAccount: jest.Mock };
+  auth: { requestSmsCode: jest.Mock; verifySmsCode: jest.Mock; chooseSmsAccount: jest.Mock; oauthProviders: jest.Mock };
 };
 
 async function enterCode() {
   render(<SignInPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Phone" }));
   fireEvent.change(screen.getByPlaceholderText("(555) 123-4567"), {
     target: { value: "5551234567" },
   });
@@ -39,6 +41,8 @@ describe("SMS sign-in account picker", () => {
     api.me.mockReset();
     Object.values(api.auth).forEach((m) => m.mockReset());
     api.auth.requestSmsCode.mockResolvedValue({ sent: true });
+    // Google sign-in switched off: no button, phone flow as before.
+    api.auth.oauthProviders.mockResolvedValue({ providers: [] });
     // Only the user role → afterAuth navigates; jsdom ignores the href change.
     api.me.mockResolvedValue({ is_admin: false, is_support: false });
   });

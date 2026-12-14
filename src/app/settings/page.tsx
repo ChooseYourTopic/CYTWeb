@@ -37,6 +37,7 @@ import {
 import { ModelsPanel } from "@/components/research/ModelsPanel";
 import { CollaboratorManager } from "@/components/collaborators/CollaboratorManager";
 import { AddPhoneModal } from "@/components/settings/AddPhoneModal";
+import { GoogleLink } from "@/components/settings/GoogleLink";
 import {
   EMPIRE_PLATFORMS,
   EXTERNAL_PLATFORMS,
@@ -170,6 +171,15 @@ export default function SettingsPage() {
           {me && <ProfileCard me={me} />}
           {me && <AffiliateCard me={me} />}
           {me && <PasswordCard me={me} />}
+          {me && (
+            <Card
+              icon={KeyRound}
+              title="Google sign-in"
+              desc="Link a Google account to sign in without a password or a code."
+            >
+              <GoogleLink me={me} />
+            </Card>
+          )}
           {me && <TwoFactorCard />}
           {me && <PreferencesCard me={me} />}
 

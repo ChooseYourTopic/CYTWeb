@@ -3,11 +3,12 @@
 // try/catch and fall back to skeletons when the backend is not up.
 
 import { getRef } from "./ref";
+import type { GoogleIntent, OAuthProvider } from "./oauth";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://chooseyourtopic.com";
 const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "";
 
-export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
+export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "wss://chooseyourtopic.com";
 
 export class ApiError extends Error {
   status: number;
@@ -914,6 +915,8 @@ export type MeProfile = {
   email: string | null;
   // Whether the user has a login password set (phone-first users start without one).
   has_password?: boolean;
+  // Linked outside sign-ins (Google).
+  identities?: { provider: string; email: string | null }[];
   is_admin: boolean;
   // Support-team member (admin-portal support queue); staff = admin OR support.
   is_support?: boolean;
@@ -2214,6 +2217,15 @@ export const cytapi = {
     // via the 401 interceptor; exposed for explicit use too).
     refresh: () => client.post<{ authenticated: boolean }>("/auth/refresh"),
     logout: () => client.post<void>("/auth/logout"),
+    // Sign in with Google: CYTAPI serves the client id and verifies the id_token from Google's
+    // popup. "signin" answers 404 account_not_found instead of creating an account.
+    oauthProviders: () => client.get<{ providers: OAuthProvider[] }>("/auth/oauth/providers"),
+    google: (idToken: string, intent: GoogleIntent) =>
+      client.post<{ authenticated: boolean; created: boolean }>("/auth/oauth/google/token", {
+        id_token: idToken,
+        intent,
+        ref: getRef(),
+      }),
   },
 
   // The signed-in user's own surfaces (session-backed; require credentials).
@@ -2472,6 +2484,12 @@ export const cytapi = {
       client.post<{ sent: boolean }>("/me/phone/request", { phone }),
     verify: (phone: string, code: string) =>
       client.post<{ phone: string }>("/me/phone/verify", { phone, code }),
+  },
+  // Settings "Link Google": connect / disconnect Google sign-in on this account.
+  googleLink: {
+    link: (idToken: string) =>
+      client.post<{ provider: string; email: string | null }>("/me/oauth/google", { id_token: idToken }),
+    unlink: () => client.del<{ ok: boolean }>("/me/oauth/google"),
   },
   updatePassword: (patch: {
     current_password?: string;

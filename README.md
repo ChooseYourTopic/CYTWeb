@@ -31,12 +31,15 @@ a swarm of background agents produce findings. Talks to the **CYTAPI** backend.
 - **Fail-soft** — every panel renders skeletons / "agents are working…" states
   when the backend is down, so a cold topic looks like a report being written.
 
-## Local development
+## Where it runs
+
+Everything points at the DigitalOcean droplet (`45.55.81.216`): the site and its API are
+https://chooseyourtopic.com (`/api/v1`). There is no localhost review surface: push the branch,
+deploy it to the droplet, and review it there. `.env.example` and the code defaults already
+point at the live API.
 
 ```bash
-npm install
-cp .env.example .env.local   # point at your CYTAPI
-npm run dev                  # http://localhost:3000
+npm ci && npm test && npm run build   # checks before pushing
 ```
 
 ### Environment
