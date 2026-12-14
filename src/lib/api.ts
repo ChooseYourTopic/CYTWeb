@@ -1148,6 +1148,8 @@ export type CollaboratorsResponse = {
   roles: TopicAccessRole[];
   join_code: string | null;
   join_requests: JoinRequest[];
+  /** Emailed invitations nobody has accepted yet. */
+  invites?: { id: number; email: string; modules: string[]; role_id: number | null; expires_at: string }[];
 };
 
 // Per-topic integration connection status — one connected provider. Secrets are
@@ -2635,7 +2637,8 @@ export const cytapi = {
     list: (topicId: number | string) =>
       client.get<CollaboratorsResponse>(`/me/topics/${topicId}/collaborators`),
     grant: (topicId: number | string, payload: { email: string } & AccessGrant) =>
-      client.post<{ collaborator: Collaborator }>(
+      // An email without an account gets an invitation; `sent` false = the email didn't go out.
+      client.post<{ collaborator?: Collaborator; invited?: boolean; sent?: boolean }>(
         `/me/topics/${topicId}/collaborators`,
         payload,
       ),
@@ -2653,12 +2656,19 @@ export const cytapi = {
     updateRole: (topicId: number, roleId: number, body: { name: string; modules: string[] }) =>
       client.put<{ role: TopicAccessRole }>(`/me/topics/${topicId}/roles/${roleId}`, body),
     deleteRole: (topicId: number, roleId: number) => client.del<{ ok: boolean }>(`/me/topics/${topicId}/roles/${roleId}`),
+    cancelInvite: (topicId: number, inviteId: number) =>
+      client.del<{ ok: boolean }>(`/me/topics/${topicId}/invites/${inviteId}`),
     renewLink: (topicId: number) => client.post<{ join_code: string }>(`/me/topics/${topicId}/join-link`),
     dropLink: (topicId: number) => client.del<{ join_code: null }>(`/me/topics/${topicId}/join-link`),
     approve: (topicId: number, requestId: number, access: AccessGrant) =>
       client.post<{ ok: boolean }>(`/me/topics/${topicId}/join-requests/${requestId}/approve`, access),
     decline: (topicId: number, requestId: number) =>
       client.post<{ ok: boolean }>(`/me/topics/${topicId}/join-requests/${requestId}/decline`),
+  },
+  // The person an invitation was emailed to.
+  invites: {
+    show: (token: string) => client.get<{ topic: string; invited_by: string | null }>(`/me/invites/${encodeURIComponent(token)}`),
+    accept: (token: string) => client.post<{ topic_id: number }>(`/me/invites/${encodeURIComponent(token)}/accept`),
   },
   // The person asking, through a topic's link.
   join: {

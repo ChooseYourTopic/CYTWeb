@@ -126,11 +126,18 @@ export function CollaboratorManager({
 
   async function grant() {
     if (topicId == null || !email.trim()) return;
-    const ok = await run(
-      () => cytapi.collaborators.grant(topicId, { email: email.trim(), ...accessPayload(newAccess) }),
-      "Collaborator added.",
-    );
+    const to = email.trim();
+    let outcome: Awaited<ReturnType<typeof cytapi.collaborators.grant>> = {};
+    const ok = await run(async () => {
+      outcome = await cytapi.collaborators.grant(topicId, { email: to, ...accessPayload(newAccess) });
+    }, "Collaborator added.");
     if (ok) {
+      if (outcome.invited)
+        setMsg(
+          outcome.sent
+            ? { ok: true, text: `${to} has no account yet. We emailed ${to} an invitation that works for 14 days.` }
+            : { ok: false, text: `We couldn't email ${to}. Add them again to retry.` },
+        );
       setEmail("");
       setNewAccess(NO_ACCESS);
     }
@@ -171,6 +178,30 @@ export function CollaboratorManager({
             busy={busy}
             run={run}
           />
+          {data.invites && data.invites.length > 0 && (
+            <section className="mb-5">
+              <div className="mb-1 text-[12px] uppercase tracking-wider text-dim">Invited, not joined yet</div>
+              <ul className="grid gap-2">
+                {data.invites.map((i) => (
+                  <li key={i.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel2 px-3.5 py-2.5 text-[12.5px] text-mut">
+                    <div className="min-w-0 flex-1">
+                      <div className="break-all text-[13.5px] font-semibold text-ink">{i.email}</div>
+                      {roles.find((r) => r.id === i.role_id)?.name ?? "Custom tabs"} · until {new Date(i.expires_at).toLocaleDateString()}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Cancel invitation for ${i.email}`}
+                      disabled={busy}
+                      className="text-[13px] font-semibold text-bad hover:underline disabled:opacity-60"
+                      onClick={() => run(() => cytapi.topicAccess.cancelInvite(topicId, i.id), "Invitation cancelled.")}
+                    >
+                      Cancel
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <RolesPanel topicId={topicId} roles={roles} catalog={catalog} inUse={inUse} busy={busy} run={run} />
         </>
       )}
@@ -310,7 +341,7 @@ export function CollaboratorManager({
         <div className="grid gap-3">
           <label className="block">
             <span className="mb-1 block text-[12px] uppercase tracking-wider text-dim">
-              Their ChooseYourTopic account email
+              Their email
             </span>
             <input
               className="cyt-input"
