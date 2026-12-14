@@ -9,7 +9,7 @@
 | Repos | both |
 | Branch | phase 1 `feat/google-sign-in`; phase 2 `feat/vt-account-security`; phase 3 `feat/vt-admin-users`; phase 4 `feat/vt-topic-access` |
 | PR(s) | Phase 1: CYTAPI #43, CYTWeb #32 |
-| Status | Phase 1 in review; phases 2 to 4 planned |
+| Status | Phases 1 and 2 in review; phases 3 and 4 planned |
 
 ## Goal
 

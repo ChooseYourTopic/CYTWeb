@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   AlertTriangle,
   KeyRound,
+  Smartphone,
   Link2,
   Share2,
   Copy,
@@ -38,6 +39,7 @@ import { ModelsPanel } from "@/components/research/ModelsPanel";
 import { CollaboratorManager } from "@/components/collaborators/CollaboratorManager";
 import { AddPhoneModal } from "@/components/settings/AddPhoneModal";
 import { GoogleLink } from "@/components/settings/GoogleLink";
+import { SignedInDevices } from "@/components/settings/SignedInDevices";
 import {
   EMPIRE_PLATFORMS,
   EXTERNAL_PLATFORMS,
@@ -51,6 +53,7 @@ import {
   type ViewMode,
   type McpTokenStatus,
   type BridgeKey,
+  type DefaultRole,
   type BridgeKeyActivity,
   type BridgeKeyMint,
   type MyTopic,
@@ -181,6 +184,15 @@ export default function SettingsPage() {
             </Card>
           )}
           {me && <TwoFactorCard />}
+          {me && (
+            <Card
+              icon={Smartphone}
+              title="Signed-in devices"
+              desc="Signs you out everywhere except here. API keys and connected AI apps keep working."
+            >
+              <SignedInDevices />
+            </Card>
+          )}
           {me && <PreferencesCard me={me} />}
 
           {/* ===== Unified "API keys & connectivity" hub (C3) ===================
@@ -469,7 +481,7 @@ function PasswordCard({ me }: { me: MeProfile }) {
       setMsg({
         ok: true,
         text: hasPassword
-          ? "Password changed."
+          ? "Password changed. Your other devices were signed out."
           : "Password set — you can now log in with your email and password.",
       });
     } catch (e) {
@@ -563,6 +575,7 @@ function PreferencesCard({ me }: { me: MeProfile }) {
   const [viewMode, setViewMode] = useState<ViewMode>(
     prefs?.view_mode ?? "standard",
   );
+  const [defaultRole, setDefaultRole] = useState<DefaultRole | "">(prefs?.default_role ?? "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -581,6 +594,7 @@ function PreferencesCard({ me }: { me: MeProfile }) {
         timezone: tz || null,
         daily_budget_usd: trimmed === "" ? null : Number(trimmed),
         view_mode: viewMode,
+        default_role: defaultRole || null,
       });
       setMsg({ ok: true, text: "Saved." });
     } catch {
@@ -611,6 +625,20 @@ function PreferencesCard({ me }: { me: MeProfile }) {
             ))}
           </select>
         </Field>
+        {(me.is_admin || me.is_support) && (
+          <Field label="After sign-in, open">
+            <select
+              className="cyt-input"
+              value={defaultRole}
+              onChange={(e) => setDefaultRole(e.target.value as DefaultRole | "")}
+            >
+              <option value="">Ask me every time</option>
+              <option value="user">Home</option>
+              {me.is_support && <option value="support">Support desk</option>}
+              {me.is_admin && <option value="admin">Admin portal</option>}
+            </select>
+          </Field>
+        )}
         <Field label="Daily spend cap (USD) — per company, per day">
           <input
             type="number"

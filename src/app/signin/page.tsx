@@ -12,9 +12,10 @@ import {
   Users,
 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
-import { cytapi, type SmsAccountChoice } from "@/lib/api";
+import { ApiError, cytapi, type DefaultRole, type SignInResult, type SmsAccountChoice } from "@/lib/api";
 import { oauthErrorMessage, oauthRefusal, type GoogleIntent } from "@/lib/oauth";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { TwoFactorPrompt } from "@/components/auth/TwoFactorPrompt";
 
 /**
  * Country dialing codes for the sign-in selector. Kept short and NANP-first
@@ -54,7 +55,7 @@ function isValidPhone(e164: string): boolean {
  * all three), so a login can offer more than one destination.
  */
 type RoleOption = {
-  key: "user" | "support" | "admin";
+  key: DefaultRole;
   label: string;
   desc: string;
   href: string;
@@ -147,12 +148,18 @@ export default function SignInPage() {
   // Multi-role chooser: after login we read the account's roles and, when it holds
   // more than one, prompt which view to enter. A single-role account routes straight.
   const [roleOptions, setRoleOptions] = useState<RoleOption[] | null>(null);
+  const [rememberRole, setRememberRole] = useState(false);
+  // The first step checked out, but the account has an authenticator: ask for its code.
+  const [needsCode, setNeedsCode] = useState(false);
   // A number can be on several accounts: after the code checks out, pick one.
   const [accountChoices, setAccountChoices] = useState<SmsAccountChoice[] | null>(null);
 
   // "Start free" in the site header links here with ?mode=register.
   useEffect(() => {
-    const mode = new URLSearchParams(window.location.search).get("mode");
+    const q = new URLSearchParams(window.location.search);
+    // An emailed sign-in link lands here when the account still owes its authenticator code.
+    if (q.get("step") === "2fa") setNeedsCode(true);
+    const mode = q.get("mode");
     const wanted = TABS.find((t) => t.key === mode);
     if (wanted) setTab(wanted.key);
   }, []);
@@ -161,6 +168,17 @@ export default function SignInPage() {
     setTab(next);
     setError(null);
     setGoogleNoAccount(null);
+  }
+
+  // Every door ends here: the authenticator code first if the account has one, then on.
+  async function finishSignIn(res: SignInResult) {
+    if (res.two_factor_required) {
+      setAccountChoices(null);
+      setNeedsCode(true);
+      setBusy(false);
+      return;
+    }
+    await afterAuth();
   }
 
   // After any successful sign-in, read the account's roles. More than one door →
@@ -175,7 +193,13 @@ export default function SignInPage() {
     try {
       const me = await cytapi.me();
       const options = rolesFor(me);
+      const preferred = options.find((o) => o.key === me.preferences?.default_role);
+      if (preferred && options.length > 1) {
+        enterRole(preferred);
+        return;
+      }
       if (options.length > 1) {
+        setNeedsCode(false);
         setRoleOptions(options);
         setBusy(false);
         return;
@@ -188,6 +212,14 @@ export default function SignInPage() {
 
   // Enter a chosen role: remember it (so the app can reflect the active view and
   // offer a later "switch role") and navigate to that door.
+  async function chooseRole(opt: RoleOption) {
+    if (rememberRole) {
+      // Not worth blocking the sign-in over: they just get asked again next time.
+      await cytapi.updatePreferences({ default_role: opt.key }).catch((e) => console.warn("Role not remembered", e));
+    }
+    enterRole(opt);
+  }
+
   function enterRole(opt: RoleOption) {
     try {
       window.localStorage.setItem("cyt_active_role", opt.key);
@@ -205,8 +237,7 @@ export default function SignInPage() {
     setError(null);
     setGoogleNoAccount(null);
     try {
-      await cytapi.auth.google(idToken, intent);
-      await afterAuth();
+      await finishSignIn(await cytapi.auth.google(idToken, intent));
     } catch (e) {
       const { error: code, email } = oauthRefusal(e);
       if (code === "account_not_found") setGoogleNoAccount({ email: email ?? "this Google account", idToken });
@@ -224,10 +255,13 @@ export default function SignInPage() {
     setBusy(true);
     setError(null);
     try {
-      await cytapi.auth.passwordLogin(identifier.trim(), password);
-      await afterAuth();
-    } catch {
-      setError("Wrong email/nickname or password.");
+      await finishSignIn(await cytapi.auth.passwordLogin(identifier.trim(), password));
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 401
+          ? "Wrong email/nickname or password."
+          : "We couldn't sign you in right now. Please try again shortly.",
+      );
       setBusy(false);
     }
   }
@@ -294,7 +328,7 @@ export default function SignInPage() {
         return;
       }
       setNote("Verified. Signing you in…");
-      await afterAuth();
+      await finishSignIn(res);
     } catch {
       setError("Couldn't verify — the auth backend isn't live yet.");
     } finally {
@@ -307,8 +341,7 @@ export default function SignInPage() {
     setBusy(true);
     setError(null);
     try {
-      await cytapi.auth.chooseSmsAccount(id);
-      await afterAuth();
+      await finishSignIn(await cytapi.auth.chooseSmsAccount(id));
     } catch {
       // The verified code expired (10 minutes) or the list changed: start over.
       setAccountChoices(null);
@@ -340,7 +373,7 @@ export default function SignInPage() {
                 {roleOptions.map((opt, i) => (
                   <button
                     key={opt.key}
-                    onClick={() => enterRole(opt)}
+                    onClick={() => chooseRole(opt)}
                     className={
                       i === 0
                         ? "flex w-full items-center justify-between rounded-xl border border-line bg-panel2 px-5 py-4 text-left transition-colors hover:border-[#31384c]"
@@ -369,7 +402,22 @@ export default function SignInPage() {
                   </button>
                 ))}
               </div>
+              <label className="mt-4 flex items-center gap-2 text-[13px] text-mut">
+                <input type="checkbox" checked={rememberRole} onChange={(e) => setRememberRole(e.target.checked)} />
+                Open this one every time. You can change it in Settings.
+              </label>
             </>
+          ) : needsCode ? (
+            <TwoFactorPrompt
+              onVerified={afterAuth}
+              onRestart={(reason) => {
+                setNeedsCode(false);
+                setStep("phone");
+                setCode("");
+                setPassword("");
+                setError(reason);
+              }}
+            />
           ) : accountChoices ? (
             <>
               <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-line bg-panel2">

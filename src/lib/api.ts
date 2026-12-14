@@ -841,7 +841,12 @@ export type AiExperience = "new" | "advanced";
 export type BusinessExperience = "new" | "experienced";
 export type SocialPlatform = "youtube" | "tiktok" | "instagram" | "x";
 
+/** The door a multi-role account opens after sign-in. */
+export type DefaultRole = "user" | "support" | "admin";
+
 export type UserPreferences = {
+  /** null = ask every time. */
+  default_role?: DefaultRole | null;
   timezone: string | null;
   daily_budget_usd: number | null;
   platform_daily_budget_usd: number;
@@ -1360,6 +1365,8 @@ export type SupportTicket = {
   category: string;
   status: TicketStatus;
   priority: TicketPriority;
+  /** Lost-authenticator tickets: staff can reset two-factor while "waiting". */
+  two_factor_release?: "waiting" | "released" | null;
   user?: TicketUser | null;
   company?: { id: number; name: string } | null;
   assignee?: { id: number; name: string | null } | null;
@@ -1871,8 +1878,10 @@ export type SmsAccountChoice = {
   account_number: string | null;
 };
 
-export type SmsVerifyResult = {
-  authenticated: boolean;
+/** Every sign-in door answers this. two_factor_required = finish with twoFactorChallenge. */
+export type SignInResult = { authenticated: boolean; two_factor_required?: boolean };
+
+export type SmsVerifyResult = SignInResult & {
   choose_account?: boolean;
   accounts?: SmsAccountChoice[];
 };
@@ -2177,7 +2186,7 @@ export const cytapi = {
         ref: getRef(),
       }),
     chooseSmsAccount: (userId: number) =>
-      client.post<{ authenticated: boolean }>("/auth/sms/choose", { user_id: userId }),
+      client.post<SignInResult>("/auth/sms/choose", { user_id: userId }),
     session: () =>
       client.get<{
         authenticated: boolean;
@@ -2188,7 +2197,7 @@ export const cytapi = {
       }>("/auth/session"),
     // Email/username + password (phone SMS-OTP stays primary).
     passwordLogin: (identifier: string, password: string) =>
-      client.post<{ authenticated: boolean }>("/auth/password/login", {
+      client.post<SignInResult>("/auth/password/login", {
         identifier,
         password,
       }),
@@ -2217,11 +2226,18 @@ export const cytapi = {
     // via the 401 interceptor; exposed for explicit use too).
     refresh: () => client.post<{ authenticated: boolean }>("/auth/refresh"),
     logout: () => client.post<void>("/auth/logout"),
+    // Second step for an account with an authenticator (authenticator or recovery code).
+    twoFactorChallenge: (code: string) => client.post<SignInResult>("/auth/2fa/challenge", { code }),
+    // Lost authenticator: emailed link → support ticket → staff reset.
+    requestTwoFactorRelease: (email: string) =>
+      client.post<{ sent: boolean }>("/auth/2fa/release/request", { email }),
+    confirmTwoFactorRelease: (token: string) =>
+      client.post<{ confirmed: boolean; ticket_id: number }>("/auth/2fa/release/confirm", { token }),
     // Sign in with Google: CYTAPI serves the client id and verifies the id_token from Google's
     // popup. "signin" answers 404 account_not_found instead of creating an account.
     oauthProviders: () => client.get<{ providers: OAuthProvider[] }>("/auth/oauth/providers"),
     google: (idToken: string, intent: GoogleIntent) =>
-      client.post<{ authenticated: boolean; created: boolean }>("/auth/oauth/google/token", {
+      client.post<SignInResult>("/auth/oauth/google/token", {
         id_token: idToken,
         intent,
         ref: getRef(),
@@ -2271,6 +2287,8 @@ export const cytapi = {
       client.post<{ verified: boolean }>("/me/2fa/verify", { code }),
     disable: (code: string) =>
       client.post<{ enabled: boolean }>("/me/2fa/disable", { code }),
+    newRecoveryCodes: (code: string) =>
+      client.post<{ recovery_codes: string[] }>("/me/2fa/recovery-codes", { code }),
   },
   // Push-to-talk / typed cue → Winslow triages it and routes it to the right
   // specialist agent's queue (owner-scoped). Returns his triage ticket + the
@@ -2496,7 +2514,10 @@ export const cytapi = {
     password: string;
     password_confirmation: string;
   }) => client.put<{ has_password: boolean }>("/me/password", patch),
+  /** Sign out every other browser and device; this one stays. */
+  endOtherSessions: () => client.post<{ ok: boolean }>("/me/sessions/end-others"),
   updatePreferences: (patch: {
+    default_role?: DefaultRole | null;
     timezone?: string | null;
     daily_budget_usd?: number | null;
     view_mode?: ViewMode;
@@ -2644,6 +2665,8 @@ export const cytapi = {
       client.post<{ ticket: SupportTicket }>(`/admin/support/tickets/${id}/assign`, payload),
     setTicketStatus: (id: string | number, payload: { status?: TicketStatus; priority?: TicketPriority }) =>
       client.post<{ ticket: SupportTicket }>(`/admin/support/tickets/${id}/status`, payload),
+    releaseTwoFactor: (ticketId: number) =>
+      client.post<{ released: boolean }>(`/admin/support/tickets/${ticketId}/2fa-release`),
     agents: () => client.get<{ data: SupportAgentRow[] }>("/admin/support/agents"),
   },
 };
