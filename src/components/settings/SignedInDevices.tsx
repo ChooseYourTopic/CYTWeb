@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { cytapi } from "@/lib/api";
 
 /** Settings → sign out every other browser and device, keeping this one. */
@@ -39,6 +40,12 @@ export function SignedInDevices() {
           </span>
         )}
       </div>
+      <p className="mt-3 text-[12.5px] text-dim">
+        Want to close your account?{" "}
+        <Link href="/delete-account" className="text-brand hover:underline">
+          How to delete it
+        </Link>
+      </p>
     </div>
   );
 }
