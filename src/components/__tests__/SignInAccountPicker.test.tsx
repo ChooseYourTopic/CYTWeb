@@ -2,6 +2,17 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SignInPage from "@/app/signin/page";
 import { cytapi } from "@/lib/api";
 
+// Like Next's hook: the same object until the URL changes.
+jest.mock("next/navigation", () => {
+  let last: { url: string; params: URLSearchParams } | null = null;
+  return {
+    useSearchParams: () => {
+      const url = window.location.search;
+      if (last?.url !== url) last = { url, params: new URLSearchParams(url) };
+      return last!.params;
+    },
+  };
+});
 jest.mock("@/components/layout/SiteHeader", () => ({ SiteHeader: () => null }));
 
 jest.mock("@/lib/api", () => {

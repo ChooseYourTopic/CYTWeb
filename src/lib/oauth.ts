@@ -66,12 +66,19 @@ export function oauthRefusal(e: unknown): { error: string | null; email: string 
   return { error: null, email: null };
 }
 
+/** Every sign-in door can answer this, once the person has proved who they are. */
+export const SUSPENDED = "This account is suspended. Contact support if you think that's a mistake.";
+
 /** Plain-language message for a refusal. */
 export function oauthErrorMessage(code: string | null): string {
   switch (code) {
     case "account_exists_unverified_email":
     case "link_required":
       return "An account with this email already exists. Sign in with your phone or password, then link Google in Settings.";
+    case "account_suspended":
+      return SUSPENDED;
+    case "email_unconfirmed":
+      return "Someone signed up with this email but never confirmed it. Use \"Forgot password?\" to prove it's yours, then try Google again.";
     case "account_mismatch":
       return "This account is linked to a different Google account. Choose that one, or sign in with your phone or password.";
     case "email_not_verified":

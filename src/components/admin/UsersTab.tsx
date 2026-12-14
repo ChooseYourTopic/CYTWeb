@@ -15,16 +15,21 @@ const ROLES = [
   { value: "support", label: "Support agents" },
   { value: "user", label: "Users only" },
 ];
+const STATES = [
+  { value: "active", label: "Active" },
+  { value: "suspended", label: "Suspended" },
+];
 const CELL = "px-4 py-3 align-middle";
-const FIELD = { admin: "Admin", support: "Support", license_type: "License", license_status: "License status" };
+const FIELD = { admin: "Admin", support: "Support", license_type: "License", license_status: "License status", suspended: "Suspended" };
 
-/** Filters live in the URL (?q=&role=&license=&page=), so a filtered list can be linked or reloaded. */
+/** Filters live in the URL (?q=&role=&license=&state=&page=), so a filtered list can be linked or reloaded. */
 function filtersFromUrl(): Required<AdminUserFilters> {
   const q = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
   return {
     q: q.get("q") ?? "",
     role: q.get("role") ?? "",
     license: q.get("license") ?? "",
+    state: q.get("state") ?? "",
     page: Math.max(1, Number(q.get("page")) || 1),
   };
 }
@@ -82,8 +87,19 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
     return () => clearTimeout(timer);
   }, [search, filters.q]);
 
-  async function change(u: AdminUserRow, question: string, action: () => Promise<unknown>) {
-    if (busyId !== null || !window.confirm(question)) return;
+  function suspend(u: AdminUserRow) {
+    const name = personLabel(u);
+    if (u.suspended_at) {
+      change(u, `Let ${name} sign in again?`, () => cytapi.admin.setSuspension(u.id, false));
+      return;
+    }
+    const reason = window.prompt(`Suspend ${name}? They are signed out everywhere and can't sign in. Why? (Only staff see this.)`);
+    if (reason?.trim()) change(u, null, () => cytapi.admin.setSuspension(u.id, true, reason.trim()));
+  }
+
+  /** `question` null = already confirmed. */
+  async function change(u: AdminUserRow, question: string | null, action: () => Promise<unknown>) {
+    if (busyId !== null || (question && !window.confirm(question))) return;
     setBusyId(u.id);
     setError(null);
     try {
@@ -103,7 +119,7 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
     }
   }
 
-  const filtered = Boolean(filters.q || filters.role || filters.license);
+  const filtered = Boolean(filters.q || filters.role || filters.license || filters.state);
 
   return (
     <div>
@@ -123,13 +139,14 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
           options={LICENSES}
           onChange={(license) => setFilters((f) => ({ ...f, license, page: 1 }))}
         />
+        <Filter label="Status" value={filters.state} options={STATES} onChange={(state) => setFilters((f) => ({ ...f, state, page: 1 }))} />
         {filtered && (
           <button
             type="button"
             className="text-[13px] text-brand hover:underline"
             onClick={() => {
               setSearch("");
-              setFilters({ q: "", role: "", license: "", page: 1 });
+              setFilters({ q: "", role: "", license: "", state: "", page: 1 });
             }}
           >
             Clear
@@ -171,9 +188,13 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
                         {self && <span className="ml-1.5 text-[12px] font-normal text-dim">(you)</span>}
                       </div>
                       <div className="font-mono text-[12px] text-dim">{u.account_number}</div>
+                      {u.suspended_at && <div className="mt-0.5 text-[12px] text-bad">Suspended: {u.suspended_reason}</div>}
                     </td>
                     <td className={`${CELL} text-mut`}>
-                      <div>{u.email ?? "—"}</div>
+                      <div>
+                        {u.email ?? "—"}
+                        {u.email && u.email_verified === false && <span className="ml-1.5 text-[12px] text-dim">not confirmed</span>}
+                      </div>
                       {u.phone && <div>{u.phone}</div>}
                     </td>
                     <td className={CELL}>
@@ -224,7 +245,18 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
                     </td>
                     <td className={`${CELL} text-mut`}>{u.companies.toLocaleString()}</td>
                     <td className={`${CELL} text-dim`}>{u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}</td>
-                    <td className={`${CELL} text-right`}>
+                    <td className={`${CELL} whitespace-nowrap text-right`}>
+                      {isAdmin && !self && (
+                        <button
+                          type="button"
+                          aria-label={`${u.suspended_at ? "Lift suspension for" : "Suspend"} ${name}`}
+                          disabled={busyId !== null}
+                          className={`mr-4 text-[12.5px] hover:underline disabled:opacity-60 ${u.suspended_at ? "text-brand" : "text-bad"}`}
+                          onClick={() => suspend(u)}
+                        >
+                          {u.suspended_at ? "Lift suspension" : "Suspend"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-expanded={historyFor === u.id}
@@ -240,7 +272,7 @@ export function UsersTab({ isAdmin, currentUserId }: { isAdmin: boolean; current
                     <tr className="border-b border-line bg-panel2">
                       <td colSpan={6} className="px-4 py-3">
                         {/* A new key per change reloads the list after access changes. */}
-                        <History key={`${u.is_admin}-${u.is_support}-${u.license?.type}`} userId={u.id} />
+                        <History key={`${u.is_admin}-${u.is_support}-${u.license?.type}-${u.suspended_at}`} userId={u.id} />
                       </td>
                     </tr>
                   )}

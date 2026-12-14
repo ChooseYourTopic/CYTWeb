@@ -918,6 +918,8 @@ export type MeProfile = {
   display_name: string | null;
   phone: string | null;
   email: string | null;
+  // Whether they proved the address is theirs (a reminder shows until then).
+  email_verified?: boolean;
   // Whether the user has a login password set (phone-first users start without one).
   has_password?: boolean;
   // Linked outside sign-ins (Google).
@@ -1433,12 +1435,12 @@ export type AdminOverview = {
   mode: { agent_mock: boolean; sandbox: boolean; daily_budget_usd: number };
 };
 
-export type AdminUserFilters = { q?: string; role?: string; license?: string; page?: number };
+export type AdminUserFilters = { q?: string; role?: string; license?: string; state?: string; page?: number };
 
 /** One recorded change to someone's roles or license. */
 export type AccessChange = {
   id: number;
-  field: "admin" | "support" | "license_type" | "license_status";
+  field: "admin" | "support" | "license_type" | "license_status" | "suspended";
   old_value: string;
   new_value: string;
   changed_by: string;
@@ -1451,7 +1453,10 @@ export type AdminUserRow = {
   name: string | null;
   nickname?: string | null;
   email: string | null;
+  email_verified?: boolean;
   phone: string | null;
+  suspended_at?: string | null;
+  suspended_reason?: string | null;
   is_admin: boolean;
   is_support: boolean;
   license: License;
@@ -2261,6 +2266,8 @@ export const cytapi = {
     logout: () => client.post<void>("/auth/logout"),
     // Second step for an account with an authenticator (authenticator or recovery code).
     twoFactorChallenge: (code: string) => client.post<SignInResult>("/auth/2fa/challenge", { code }),
+    // The link in the "Confirm your email" message.
+    verifyEmail: (token: string) => client.post<{ verified: boolean }>("/auth/email/verify", { token }),
     // Lost authenticator: emailed link → support ticket → staff reset.
     requestTwoFactorRelease: (email: string) =>
       client.post<{ sent: boolean }>("/auth/2fa/release/request", { email }),
@@ -2547,6 +2554,7 @@ export const cytapi = {
     password: string;
     password_confirmation: string;
   }) => client.put<{ has_password: boolean }>("/me/password", patch),
+  sendEmailVerification: () => client.post<{ sent: boolean }>("/me/email/verification"),
   /** Sign out every other browser and device; this one stays. */
   endOtherSessions: () => client.post<{ ok: boolean }>("/me/sessions/end-others"),
   updatePreferences: (patch: {
@@ -2704,6 +2712,8 @@ export const cytapi = {
       client.post<{ id: number; is_admin: boolean }>(`/admin/users/${id}/admin`, { grant }),
     setSupport: (id: number, grant: boolean) =>
       client.post<{ id: number; is_support: boolean }>(`/admin/users/${id}/support`, { grant }),
+    setSuspension: (id: number, suspended: boolean, reason?: string) =>
+      client.post<{ id: number; suspended_at: string | null }>(`/admin/users/${id}/suspension`, { suspended, reason }),
     setLicense: (id: number, payload: { type?: string; status?: string }) =>
       client.post<{ id: number; license: License }>(`/admin/users/${id}/license`, payload),
 

@@ -38,6 +38,7 @@ import {
 import { ModelsPanel } from "@/components/research/ModelsPanel";
 import { CollaboratorManager } from "@/components/collaborators/CollaboratorManager";
 import { AddPhoneModal } from "@/components/settings/AddPhoneModal";
+import { ConfirmEmailNotice } from "@/components/settings/ConfirmEmailNotice";
 import { GoogleLink } from "@/components/settings/GoogleLink";
 import { SignedInDevices } from "@/components/settings/SignedInDevices";
 import {
@@ -171,6 +172,7 @@ export default function SettingsPage() {
         {error && <p className="mt-4 text-[13px] text-bad">{error}</p>}
 
         <div className="mt-6 grid gap-4">
+          {me && <ConfirmEmailNotice me={me} />}
           {me && <ProfileCard me={me} />}
           {me && <AffiliateCard me={me} />}
           {me && <PasswordCard me={me} />}

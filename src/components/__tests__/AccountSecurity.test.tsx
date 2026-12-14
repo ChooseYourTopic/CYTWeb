@@ -4,6 +4,17 @@ import TwoFactorReleasePage from "@/app/2fa-release/page";
 import { TwoFactorCard } from "@/components/security/TwoFactor";
 import { ApiError, cytapi } from "@/lib/api";
 
+// Like Next's hook: the same object until the URL changes.
+jest.mock("next/navigation", () => {
+  let last: { url: string; params: URLSearchParams } | null = null;
+  return {
+    useSearchParams: () => {
+      const url = window.location.search;
+      if (last?.url !== url) last = { url, params: new URLSearchParams(url) };
+      return last!.params;
+    },
+  };
+});
 jest.mock("@/components/layout/SiteHeader", () => ({ SiteHeader: () => null }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),

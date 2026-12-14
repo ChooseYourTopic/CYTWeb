@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { ApiError, cytapi } from "@/lib/api";
+import { SUSPENDED } from "@/lib/oauth";
 
 /**
  * The second step of sign-in for an account with an authenticator. CYTAPI holds the pending
@@ -29,6 +30,7 @@ export function TwoFactorPrompt({
       await cytapi.auth.twoFactorChallenge(code.trim());
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
+      if (status === 403) return onRestart(SUSPENDED);
       if (status === 401) return onRestart("That took too long. Please sign in again.");
       setError(
         status === 422
