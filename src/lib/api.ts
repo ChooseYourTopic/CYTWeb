@@ -1413,10 +1413,23 @@ export type AdminOverview = {
   mode: { agent_mock: boolean; sandbox: boolean; daily_budget_usd: number };
 };
 
+export type AdminUserFilters = { q?: string; role?: string; license?: string; page?: number };
+
+/** One recorded change to someone's roles or license. */
+export type AccessChange = {
+  id: number;
+  field: "admin" | "support" | "license_type" | "license_status";
+  old_value: string;
+  new_value: string;
+  changed_by: string;
+  created_at: string;
+};
+
 export type AdminUserRow = {
   id: number;
   account_number: string | null;
   name: string | null;
+  nickname?: string | null;
   email: string | null;
   phone: string | null;
   is_admin: boolean;
@@ -2637,7 +2650,15 @@ export const cytapi = {
   admin: {
     whoami: () => client.get<StaffWhoami>("/admin/whoami"),
     overview: () => client.get<AdminOverview>("/admin/overview"),
-    users: () => client.get<{ data: AdminUserRow[] }>("/admin/users"),
+    users: (filters: AdminUserFilters = {}) => {
+      const qs = new URLSearchParams(
+        Object.entries(filters).filter(([, v]) => v !== "" && v != null).map(([k, v]) => [k, String(v)]),
+      ).toString();
+      return client.get<{ data: AdminUserRow[]; meta: { total: number; page: number; last_page: number } }>(
+        `/admin/users${qs ? `?${qs}` : ""}`,
+      );
+    },
+    accessChanges: (id: number) => client.get<{ data: AccessChange[] }>(`/admin/users/${id}/access-changes`),
     companies: () => client.get<{ data: AdminCompanyRow[] }>("/admin/companies"),
     activity: (limit = 100) =>
       client.get<{ data: ActivityEvent[] }>(`/admin/activity?limit=${limit}`),
